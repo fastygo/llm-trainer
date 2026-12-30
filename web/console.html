@@ -121,6 +121,7 @@
         <div class="group">Training</div>
         <button data-view="runs">Runs</button>
         <button data-view="preview">Training preview</button>
+        <button data-view="ops">Operations</button>
         <button data-view="models">Model registry</button>
         <button data-view="exports">Export</button>
         <button data-view="bundles">Bundle</button>
@@ -336,6 +337,16 @@
               b.className = "btn"; b.textContent = "Approve spend";
               b.onclick = () => openSpend(r);
               detail.appendChild(b);
+              const rej = document.createElement("button");
+              rej.className = "btn secondary"; rej.textContent = "Reject";
+              rej.onclick = async function () { await action("trainer.runs.reject", { runId: r.id }); views.runs(); };
+              detail.appendChild(rej);
+            }
+            if (r.data.status === "pending_approval" || r.data.status === "queued") {
+              const can = document.createElement("button");
+              can.className = "btn secondary"; can.textContent = "Cancel";
+              can.onclick = async function () { await action("trainer.runs.cancel", { runId: r.id }); views.runs(); };
+              detail.appendChild(can);
             }
           });
         },
@@ -376,6 +387,53 @@
             out.textContent = JSON.stringify(r, null, 2);
             views.preview();
           };
+        },
+        ops: async () => {
+          heading("Operations", "Every operator action (REST = MCP = CLI). Worker claim/report stay off this surface.");
+          const names = [
+            "trainer.validate",
+            "trainer.import_jsonl",
+            "trainer.datasets.publish",
+            "trainer.runs.create",
+            "trainer.runs.approve",
+            "trainer.runs.reject",
+            "trainer.runs.cancel",
+            "trainer.models.promote",
+            "trainer.exports.create",
+            "trainer.bundles.create",
+            "trainer.eval.score",
+            "trainer.eval.human_score",
+            "trainer.eval.arena",
+            "trainer.eval.reviewer_queue",
+            "trainer.eval.pairwise",
+            "trainer.eval.rag_compare",
+            "trainer.models.rollback",
+            "trainer.eval.score_config",
+            "trainer.eval.compare",
+            "trainer.langfuse.import",
+            "trainer.gpu.quote",
+            "trainer.gpu.start",
+            "trainer.gpu.stop",
+            "trainer.preview"
+          ];
+          const pick = h("select", { id: "op-name" });
+          names.forEach(function (n) { pick.appendChild(h("option", { value: n, text: n })); });
+          el.appendChild(h("label", { text: "Action" }));
+          el.appendChild(pick);
+          el.appendChild(h("label", { text: "JSON input" }));
+          const payload = h("textarea", { id: "op-input" });
+          payload.value = "{}";
+          el.appendChild(payload);
+          const go = h("button", { className: "btn", text: "Run" });
+          const out = h("pre", { id: "op-out" });
+          go.onclick = async function () {
+            let body = {};
+            try { body = JSON.parse(payload.value || "{}"); } catch (e) { out.textContent = String(e); return; }
+            const r = await action(pick.value, body);
+            out.textContent = JSON.stringify(r, null, 2);
+          };
+          el.appendChild(h("div", { className: "row" }, go));
+          el.appendChild(out);
         }
       };
       document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
