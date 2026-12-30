@@ -26,13 +26,9 @@ func TestArenaPassAndFailPromote(t *testing.T) {
 	if _, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.approve", mustJSON(t, map[string]any{"runId": runID})); err != nil {
 		t.Fatal(err)
 	}
-	claimed, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.claim", mustJSON(t, map[string]any{"workerId": "w1"}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	rec := claimed.(map[string]any)["record"].(domain.Record)
+	rec, token := claimWithLease(t, svc, admin, "w1")
 	reported, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.report", mustJSON(t, map[string]any{
-		"runId": rec.ID, "status": "succeeded", "workerId": "w1", "artifactPath": "a.gguf",
+		"runId": rec.ID, "status": "succeeded", "workerId": "w1", "leaseToken": token, "artifactPath": "a.gguf",
 	}))
 	if err != nil {
 		t.Fatal(err)

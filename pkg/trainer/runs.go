@@ -57,6 +57,9 @@ func (m *Module) handleRunCreate(ctx context.Context, req ports.ActionRequest) (
 	if strings.TrimSpace(base) == "" {
 		return nil, fmt.Errorf("%w: recipe.baseModel is required", domain.ErrValidation)
 	}
+	if in.Type == RunDPO && !recipe.Stub && strings.TrimSpace(recipe.FromRunID) == "" {
+		return nil, fmt.Errorf("%w: dpo runs require recipe.fromRunId (SFT adapter) unless stub is true", domain.ErrValidation)
+	}
 	est := EstimateRecipe(recipe, trainCount)
 	name := in.Name
 	if name == "" {
@@ -217,6 +220,7 @@ func (m *Module) handleRunReport(ctx context.Context, req ports.ActionRequest) (
 		OutputModelID string         `json:"outputModelId"`
 		ActualSeconds int            `json:"actualSeconds"`
 		ArtifactPath  string         `json:"artifactPath"`
+		AdapterPath   string         `json:"adapterPath"`
 		Quant         string         `json:"quant"`
 		WorkerID      string         `json:"workerId"`
 		LeaseToken    string         `json:"leaseToken"`
@@ -257,6 +261,9 @@ func (m *Module) handleRunReport(ctx context.Context, req ports.ActionRequest) (
 	}
 	if in.OutputModelID != "" {
 		patch["outputModelId"] = in.OutputModelID
+	}
+	if in.AdapterPath != "" {
+		patch["adapterPath"] = in.AdapterPath
 	}
 	if next == StatusSucceeded && in.OutputModelID == "" && in.ArtifactPath != "" {
 		model, merr := m.svc.CreateRecord(ctx, req.Principal, req.DatasetID, ColModels, "", map[string]any{

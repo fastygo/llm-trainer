@@ -17,7 +17,7 @@ if str(ROOT) not in sys.path:
 from llm_trainer_worker.client import TrainerClient  # noqa: E402
 from llm_trainer_worker.export import GGUF_MAGIC, write_stub_gguf  # noqa: E402
 from llm_trainer_worker.recipes import SMOKE_RECIPE, is_stub, recipe_from_run  # noqa: E402
-from llm_trainer_worker.train import dump_items_jsonl, run_training  # noqa: E402
+from llm_trainer_worker.train import dump_items_jsonl, format_chat_prompt, run_training  # noqa: E402
 
 
 class FakeAPI(BaseHTTPRequestHandler):
@@ -35,8 +35,13 @@ class FakeAPI(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_GET(self) -> None:  # noqa: N802
+        self.store["auth"] = self.headers.get("Authorization")
         if self.path.endswith("/collections/dataset_items/records"):
             self._json(200, {"records": self.store.get("items", [])})
+            return
+        if "/collections/runs/records/" in self.path:
+            run = self.store.get("running") or self.store.get("queued") or {"id": "run-1", "data": {"status": "running"}}
+            self._json(200, run)
             return
         self._json(404, {"error": "not found"})
 
@@ -108,6 +113,34 @@ class WorkerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             p = write_stub_gguf(Path(tmp) / "m.gguf")
             self.assertTrue(p.read_bytes().startswith(GGUF_MAGIC))
+
+    def test_chat_template_includes_rag_context(self) -> None:
+        text = format_chat_prompt(
+            [{"role": "user", "content": "What is YSELF?"}, {"role": "assistant", "content": "A page."}],
+            context=[{"doc_id": "ux", "text": "Mine vs Everyone"}],
+        )
+        self.assertIn("Mine vs Everyone", text)
+        self.assertIn("What is YSELF?", text)
+
+    def test_recipe_keeps_caller_steps(self) -> None:
+        rec = {"data": {"recipe": {"preset": "smoke", "maxSteps": 12, "maxSeqLen": 128, "stub": True}}}
+        r = recipe_from_run(rec)
+        self.assertEqual(r["maxSteps"], 12)
+        self.assertEqual(r["maxSeqLen"], 128)
+        self.assertTrue(r["stub"])
+
+    def test_stub_cancel_event_stops(self) -> None:
+        class Flag:
+            def is_set(self) -> bool:
+                return True
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            jsonl = out / "train.jsonl"
+            jsonl.write_text("{}\n", encoding="utf-8")
+            with self.assertRaises(RuntimeError) as ctx:
+                run_training("sft", {"stub": True, "maxSteps": 2, "baseModel": "x"}, jsonl, out, cancel_event=Flag())
+            self.assertIn("cancel", str(ctx.exception).lower())
 
     def test_empty_train_refuses(self) -> None:
         items = [

@@ -106,8 +106,30 @@ func defaultRecipe(in Recipe) Recipe {
 	if in.Preset == "smoke" {
 		s := SmokeRecipe()
 		s.Stub = in.Stub
+		s.FromRunID = in.FromRunID
 		if in.BaseModel != "" {
 			s.BaseModel = in.BaseModel
+		}
+		if in.MaxSteps > 0 {
+			s.MaxSteps = in.MaxSteps
+		}
+		if in.MaxSeqLen > 0 {
+			s.MaxSeqLen = in.MaxSeqLen
+		}
+		if in.LoRAR > 0 {
+			s.LoRAR = in.LoRAR
+		}
+		if in.LoRAAlpha > 0 {
+			s.LoRAAlpha = in.LoRAAlpha
+		}
+		if in.Epochs > 0 {
+			s.Epochs = in.Epochs
+		}
+		if in.BatchSize > 0 {
+			s.BatchSize = in.BatchSize
+		}
+		if in.LearningRate > 0 {
+			s.LearningRate = in.LearningRate
 		}
 		return s
 	}

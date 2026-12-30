@@ -1,8 +1,8 @@
 # CPU smoke (tiny-random Qwen2, TRL LoRA)
 
-PR CI uses the stub trainer (`LLMTRAINER_STUB=1`). A real CPU pass is a local target
-(and an optional `workflow_dispatch` job) because it downloads Hugging Face weights and
-needs several minutes on 8 vCPU / 15 GB RAM.
+PR CI job `test` uses the stub trainer (`LLMTRAINER_STUB=1`). Job `cpu-smoke` installs
+pinned `worker/requirements-train.txt` and runs the real tiny-random Qwen2 cycle
+(import → version → SFT → DPO from the SFT adapter → eval → promote → export → bundle).
 
 ## Recipe
 

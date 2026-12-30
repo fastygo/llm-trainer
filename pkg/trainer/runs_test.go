@@ -2,6 +2,7 @@ package trainer_test
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/fastygo/llm-trainer/pkg/trainer"
@@ -23,7 +24,7 @@ func TestRunApprovalStateMachine(t *testing.T) {
 	created, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.create", mustJSON(t, map[string]any{
 		"type":      "sft",
 		"datasetId": "ds1",
-		"recipe":    trainer.SmokeRecipe(),
+		"recipe":    map[string]any{"preset": "smoke", "stub": true, "maxSteps": 12, "maxSeqLen": 128},
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -39,6 +40,20 @@ func TestRunApprovalStateMachine(t *testing.T) {
 	est := wrap["estimate"].(trainer.Estimate)
 	if est.CostUSD != 0 || est.RequiresGPU {
 		t.Fatalf("smoke estimate should be free CPU: %+v", est)
+	}
+	raw, err := json.Marshal(rec.Data["recipe"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stored trainer.Recipe
+	if err := json.Unmarshal(raw, &stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored.MaxSteps != 12 {
+		t.Fatalf("stored recipe must keep caller maxSteps 12, got %d", stored.MaxSteps)
+	}
+	if stored.MaxSeqLen != 128 {
+		t.Fatalf("stored recipe must keep caller maxSeqLen 128, got %d", stored.MaxSeqLen)
 	}
 
 	if _, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.claim", mustJSON(t, map[string]any{
@@ -67,13 +82,7 @@ func TestRunApprovalStateMachine(t *testing.T) {
 		t.Fatal("second approve must fail")
 	}
 
-	claimed, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.claim", mustJSON(t, map[string]any{
-		"workerId": "worker-1",
-	}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	rec = claimed.(map[string]any)["record"].(domain.Record)
+	rec, token := claimWithLease(t, svc, admin, "worker-1")
 	if rec.Data["status"] != trainer.StatusRunning {
 		t.Fatalf("claimed want running, got %v", rec.Data["status"])
 	}
@@ -85,6 +94,7 @@ func TestRunApprovalStateMachine(t *testing.T) {
 		"artifactPath":  "artifacts/smoke/model.gguf",
 		"actualSeconds": 4,
 		"workerId":      "worker-1",
+		"leaseToken":    token,
 	}))
 	if err != nil {
 		t.Fatal(err)

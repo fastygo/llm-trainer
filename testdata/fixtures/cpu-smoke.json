@@ -22,5 +22,5 @@
     "keys": ["loss", "steps", "artifactPath", "quant"]
   },
   "recorded": null,
-  "notes": "PR CI uses LLMTRAINER_STUB=1. Record a real pass locally per docs/cpu-smoke.md, then set recorded to the worker metrics object."
+  "notes": "Job test uses LLMTRAINER_STUB=1. Job cpu-smoke runs the real tiny-random Qwen2 cycle. Record a local pass here if you need a frozen metrics snapshot."
 }

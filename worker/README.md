@@ -25,8 +25,8 @@ The stub writes a GGUF-magic marker file under `artifacts/<runId>/model.gguf`
 and reports `succeeded`. It does not download weights.
 
 A real CPU pass (tiny-random Qwen2, TRL LoRA) is documented in `docs/cpu-smoke.md`.
-PR CI does not run it. Trigger the `cpu-smoke` GitHub Actions job with `workflow_dispatch`
-when you want that path on a runner that can reach Hugging Face.
+PR CI job `cpu-smoke` installs the pinned extras in `requirements-train.txt` and runs
+`scripts/cpu-cycle.sh` (SFT, DPO from the SFT adapter, eval, promote, export, bundle).
 
 Claim takes an exclusive lease (`leaseToken`, `leaseUntil`). Two workers cannot hold
 the same run. Report sends `workerId` so a stolen lease cannot be finished by the loser.

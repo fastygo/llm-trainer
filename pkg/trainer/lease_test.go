@@ -57,14 +57,23 @@ func TestLeaseExclusiveClaim(t *testing.T) {
 		t.Fatalf("second worker must not steal a live lease: %+v", second)
 	}
 
+	token, _ := wrap["leaseToken"].(string)
+	if token == "" {
+		token, _ = rec.Data["leaseToken"].(string)
+	}
 	if _, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.report", mustJSON(t, map[string]any{
 		"runId": rec.ID, "status": "succeeded", "workerId": "w2",
 	})); err == nil {
 		t.Fatal("report from a non-holder must fail")
 	}
+	if _, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.report", mustJSON(t, map[string]any{
+		"runId": rec.ID, "status": "succeeded", "workerId": "w1",
+	})); err == nil {
+		t.Fatal("report without lease token must fail")
+	}
 
 	if _, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.report", mustJSON(t, map[string]any{
-		"runId": rec.ID, "status": "succeeded", "workerId": "w1", "artifactPath": "x.gguf",
+		"runId": rec.ID, "status": "succeeded", "workerId": "w1", "leaseToken": token, "artifactPath": "x.gguf",
 	})); err != nil {
 		t.Fatal(err)
 	}

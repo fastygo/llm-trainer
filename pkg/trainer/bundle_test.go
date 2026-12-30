@@ -30,10 +30,9 @@ func TestBundlePacksZip(t *testing.T) {
 	}))
 	runID := created.(map[string]any)["record"].(domain.Record).ID
 	svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.approve", mustJSON(t, map[string]any{"runId": runID}))
-	claimed, _ := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.claim", mustJSON(t, map[string]any{"workerId": "w1"}))
-	rec := claimed.(map[string]any)["record"].(domain.Record)
+	rec, token := claimWithLease(t, svc, admin, "w1")
 	reported, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.report", mustJSON(t, map[string]any{
-		"runId": rec.ID, "status": "succeeded", "workerId": "w1", "artifactPath": gguf,
+		"runId": rec.ID, "status": "succeeded", "workerId": "w1", "leaseToken": token, "artifactPath": gguf,
 	}))
 	if err != nil {
 		t.Fatal(err)
