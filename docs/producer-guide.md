@@ -1,0 +1,69 @@
+# Producer guide (adapter authors)
+
+LLM Trainer accepts **one** JSONL contract: `llm-trainer/v1`. Langfuse,
+GigaChat, YSelfMade, a human reviewer, and a spreadsheet export are all
+optional producers. They map **into** the contract. They do not replace it.
+
+Read [`docs/contract-v1.md`](contract-v1.md) and the schema at
+`contracts/llm-trainer/v1/`.
+
+## Checklist before a line is importable
+
+1. `"contract": "llm-trainer/v1"`
+2. `id` unique in the target dataset
+3. `type` in `conversation` | `feedback` | `sft` | `dpo`
+4. `messages` with assistant `generator` on every assistant turn
+5. DPO: `chosen` and `rejected`, each with assistant `generator`
+6. `consent.purposes` contains `llm_training`
+7. `anonymization.status` is not `none`
+8. `review.status` is `approved`
+9. `provenance.turns` covers every answer (`messages`, `chosen`, `rejected`)
+   with `training_allowed: true` and an allow-listed `model`
+10. No frontier generator: claude, gpt/openai, gemini, grok, or unknown names
+
+Run `llm-trainer validate file.jsonl` (or MCP `trainer.validate`) **before**
+`trainer.import_jsonl`. Validate is offline and does not write records.
+
+## Mapping patterns
+
+### Manual / spreadsheet
+
+Emit one JSON object per line. Prefer ULID ids. Set `source.kind` to
+`manual` or `spreadsheet` and a `batchId`.
+
+### Langfuse
+
+Copy DatasetItem fields using Langfuse names (`input`, `expectedOutput`,
+`metadata`, `sourceTraceId`, `sourceObservationId`). Copy scores with
+`dataType` `NUMERIC|CATEGORICAL|BOOLEAN` and `source` `ANNOTATION|API|EVAL`.
+You still must attach `messages`, provenance, consent, anonymization, and
+review. `pkg/langfuse.DatasetItem.ContractRecord` fills the Langfuse fields
+and then calls `record.ValidateJSON` — incomplete items fail closed.
+
+Langfuse `langfuse.import` still seeds **eval** cases (holdout). Training
+data must go through the contract + `import_jsonl`.
+
+### GigaChat
+
+Allowed generator token is `gigachat-4-708` (not the 37B/freemium line).
+Set `provenance.turns[].provider` to `cloud_ru` (or the self-hosted host)
+and `license` as the owner recorded it.
+
+### YSelfMade / product chat
+
+Set `productArea`, `locale`, and `source.kind` (`chat_history`, `feedback`,
+`edit`). Human edits use `generator: "human_edit"`.
+
+### Human as the full judge
+
+A human can be generator and judge. Use `generator: "human"` or
+`human_edit`, `scores[].source: "ANNOTATION"`, and `review.by` as the
+reviewer id. Autonomous defaults are in
+[`docs/adr/ADR-0008-autonomous-mode.md`](adr/ADR-0008-autonomous-mode.md).
+
+## Fail closed
+
+Do not drop unknown fields on the floor in a way that hides them: closed
+objects reject extras. Do not rewrite `review.status` from `pending` to
+`approved` in the adapter. Approval is an explicit field on the record
+(and spend approval is a separate owner action).

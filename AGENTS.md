@@ -20,6 +20,7 @@ bash scripts/smoke.sh                    # install, import, approve, stub worker
 bash scripts/cpu-cycle.sh                # real tiny-random Qwen2 SFT→DPO→eval→promote (needs worker/requirements-train.txt)
 python3 -m unittest discover -s worker/tests -v
 LLMTRAINER_ENV=dev LLMTRAINER_OFFLINE=1 ./llm-trainer serve
+./llm-trainer validate testdata/sample.jsonl
 ./llm-trainer actions
 ./llm-trainer action trainer.preview --input '{}'
 ```
@@ -34,7 +35,7 @@ is only enabled in explicit dev mode. Approve and promote are owner-only (`schem
 - English only in the repository (code, comments, commits, docs, tests, UI copy). `scripts/check-english.sh` fails on Cyrillic.
 - Never commit secrets, API keys, or `data/`.
 - No outbound telemetry.
-- Read `docs/adr/` and `docs/slo.md` before changing architecture or adding a hot path.
+- Read `docs/adr/` (including ADR-0007 contract and ADR-0008 autonomous mode) and `docs/slo.md` before changing architecture or adding a hot path.
 - DRY, KISS, SOLID. Prefer a vertical slice over a shared kitchen-sink helper. OOP only where it fits Go (small interfaces, no struct hierarchies).
 - TDD: tests first for new behavior. A failing test lands in the same change as the implementation.
 - Domain logic lives in `pkg/`. The starter in `internal/app` and `cmd/llm-trainer` only wires stores, mounts, REST/MCP, and the panel.
@@ -68,7 +69,9 @@ Import accepts only records with consent purpose `llm_training`, anonymization s
 - `internal/app`: store open, module mount, seed, HTTP host, panel plugins, console commands.
 - `pkg/schema`: Entity v3 model for the trainer collections.
 - `pkg/trainer`: domain module, one file (or file pair + `_test.go`) per vertical slice.
-- `pkg/record`: JSONL record types (`conversation`, `feedback`, `sft`, `dpo`).
+- `contracts/llm-trainer/v1/`: published JSON Schema (Draft 2020-12) and SHA256SUMS.
+- `pkg/record`: JSONL record types (`conversation`, `feedback`, `sft`, `dpo`); validation loads the schema.
+- `docs/contract-v1.md`, `docs/producer-guide.md`, `docs/versioning.md`, `docs/parity-matrix.md`.
 - `pkg/provenance`: allow-list and frontier-model filter.
 - `pkg/judge`: eval judge interface, deterministic stub, GigaChat-4-708B client (fake OpenAI server in tests).
 - `pkg/langfuse`: public API adapter (fake server in tests).
