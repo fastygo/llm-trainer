@@ -1,0 +1,20 @@
+# llm-trainer/v1
+
+JSON Schema Draft 2020-12 for one JSONL training record. This directory is the
+published contract: Go import validation loads these files, it does not keep a
+parallel hand-written copy of the field rules.
+
+| File | Role |
+| --- | --- |
+| `record.schema.json` | Single source of truth (`oneOf` conversation, feedback, sft, dpo) |
+| `conversation.schema.json` | Type entry that `$ref`s `#/$defs/conversationRecord` |
+| `feedback.schema.json` | Type entry that `$ref`s `#/$defs/feedbackRecord` |
+| `sft.schema.json` | Type entry that `$ref`s `#/$defs/sftRecord` |
+| `dpo.schema.json` | Type entry that `$ref`s `#/$defs/dpoRecord` |
+| `SHA256SUMS` | SHA-256 pin of the five schema files (`scripts/hash-contracts.sh`) |
+
+Every record must set `"contract": "llm-trainer/v1"`. Unknown or missing values
+are rejected. Mandatory consent (`llm_training`), anonymization (not `none`),
+and review (`approved`) live in this schema. Provenance allow-list and the
+frontier ban are applied in Go after schema success (substring matching is not
+expressed in the schema).

@@ -10,10 +10,10 @@ import (
 
 const gates = `,"consent":{"purposes":["llm_training"]},"anonymization":{"status":"redacted"},"review":{"status":"approved"},"split":"train"`
 
-const fourTypes = `{"id":"c1","schema_version":"1.0","type":"conversation","messages":[{"role":"user","content":"Hi"},{"role":"assistant","content":"Hello","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]}` + gates + `}
-{"id":"f1","schema_version":"1.0","type":"feedback","messages":[{"role":"user","content":"Price?"},{"role":"assistant","content":"Unknown","generator":"godudy-rag"}],"signal":{"kind":"thumbs_down","strength":"medium"},"provenance":{"turns":[{"message_index":1,"target":"messages","model":"godudy-rag","provider":"local","license":"owner","training_allowed":true}]}` + gates + `}
-{"id":"s1","schema_version":"1.0","type":"sft","messages":[{"role":"user","content":"What is YSELF?"},{"role":"assistant","content":"A personal page, not a social network.","generator":"GigaChat/GigaChat-4-708B-A41"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"GigaChat/GigaChat-4-708B-A41","provider":"cloud_ru","license":"MIT","training_allowed":true}]}` + gates + `}
-{"id":"d1","schema_version":"1.0","type":"dpo","messages":[{"role":"user","content":"Can I withdraw training data?"}],"chosen":[{"role":"assistant","content":"Future data stops; already transferred data stays.","generator":"human_edit"}],"rejected":[{"role":"assistant","content":"Yes, delete everything now.","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":0,"target":"chosen","model":"human_edit","provider":"local","license":"user-content","training_allowed":true},{"message_index":0,"target":"rejected","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]}` + gates + `}
+const fourTypes = `{"id":"c1","contract":"llm-trainer/v1","type":"conversation","messages":[{"role":"user","content":"Hi"},{"role":"assistant","content":"Hello","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]}` + gates + `}
+{"id":"f1","contract":"llm-trainer/v1","type":"feedback","messages":[{"role":"user","content":"Price?"},{"role":"assistant","content":"Unknown","generator":"godudy-rag"}],"signal":{"kind":"thumbs_down","strength":"medium"},"provenance":{"turns":[{"message_index":1,"target":"messages","model":"godudy-rag","provider":"local","license":"owner","training_allowed":true}]}` + gates + `}
+{"id":"s1","contract":"llm-trainer/v1","type":"sft","messages":[{"role":"user","content":"What is YSELF?"},{"role":"assistant","content":"A personal page, not a social network.","generator":"GigaChat/GigaChat-4-708B-A41"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"GigaChat/GigaChat-4-708B-A41","provider":"cloud_ru","license":"MIT","training_allowed":true}]}` + gates + `}
+{"id":"d1","contract":"llm-trainer/v1","type":"dpo","messages":[{"role":"user","content":"Can I withdraw training data?"}],"chosen":[{"role":"assistant","content":"Future data stops; already transferred data stays.","generator":"human_edit"}],"rejected":[{"role":"assistant","content":"Yes, delete everything now.","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":0,"target":"chosen","model":"human_edit","provider":"local","license":"user-content","training_allowed":true},{"message_index":0,"target":"rejected","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]}` + gates + `}
 `
 
 func TestImportFourTypesAndRejectFrontier(t *testing.T) {
@@ -34,10 +34,10 @@ func TestImportFourTypesAndRejectFrontier(t *testing.T) {
 		t.Fatalf("expected 4 accepted, got %+v", rep)
 	}
 
-	frontier := `{"id":"bad1","schema_version":"1.0","type":"sft","messages":[{"role":"user","content":"Q"},{"role":"assistant","content":"A","generator":"claude-3.5-sonnet"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"claude-3.5-sonnet","provider":"anthropic","license":"proprietary","training_allowed":true}]}}
-{"id":"bad2","schema_version":"1.0","type":"sft","messages":[{"role":"user","content":"Q"},{"role":"assistant","content":"A","generator":"gpt-4o"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"gpt-4o","provider":"openai","license":"proprietary","training_allowed":true}]}}
-{"id":"bad3","schema_version":"1.0","type":"sft","messages":[{"role":"user","content":"Q"},{"role":"assistant","content":"A","generator":"gemini-pro"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"gemini-pro","provider":"google","license":"proprietary","training_allowed":true}]}}
-{"id":"bad4","schema_version":"1.0","type":"sft","messages":[{"role":"user","content":"Q"},{"role":"assistant","content":"A","generator":"grok-3"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"grok-3","provider":"xai","license":"proprietary","training_allowed":true}]}}
+	frontier := `{"id":"bad1","contract":"llm-trainer/v1","type":"sft","messages":[{"role":"user","content":"Q"},{"role":"assistant","content":"A","generator":"claude-3.5-sonnet"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"claude-3.5-sonnet","provider":"anthropic","license":"proprietary","training_allowed":true}]}` + gates + `}
+{"id":"bad2","contract":"llm-trainer/v1","type":"sft","messages":[{"role":"user","content":"Q"},{"role":"assistant","content":"A","generator":"gpt-4o"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"gpt-4o","provider":"openai","license":"proprietary","training_allowed":true}]}` + gates + `}
+{"id":"bad3","contract":"llm-trainer/v1","type":"sft","messages":[{"role":"user","content":"Q"},{"role":"assistant","content":"A","generator":"gemini-pro"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"gemini-pro","provider":"google","license":"proprietary","training_allowed":true}]}` + gates + `}
+{"id":"bad4","contract":"llm-trainer/v1","type":"sft","messages":[{"role":"user","content":"Q"},{"role":"assistant","content":"A","generator":"grok-3"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"grok-3","provider":"xai","license":"proprietary","training_allowed":true}]}` + gates + `}
 `
 	out, err = svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.import_jsonl", mustJSON(t, map[string]any{
 		"datasetId":     "godudy-ds-v0",
@@ -77,9 +77,9 @@ func TestImportRejectsConsentReviewAndDuplicates(t *testing.T) {
 	svc, _, admin := setup(t)
 	ctx := context.Background()
 
-	bad := `{"id":"x1","schema_version":"1.0","type":"sft","messages":[{"role":"user","content":"Q"},{"role":"assistant","content":"A","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]},"consent":{"purposes":["marketing"]},"anonymization":{"status":"none"},"review":{"status":"pending"}}
-{"id":"c1","schema_version":"1.0","type":"conversation","messages":[{"role":"user","content":"Hi"},{"role":"assistant","content":"Hello","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]}` + gates + `}
-{"id":"c1","schema_version":"1.0","type":"conversation","messages":[{"role":"user","content":"Hi"},{"role":"assistant","content":"Hello","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]}` + gates + `}
+	bad := `{"id":"x1","contract":"llm-trainer/v1","type":"sft","messages":[{"role":"user","content":"Q"},{"role":"assistant","content":"A","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]},"consent":{"purposes":["marketing"]},"anonymization":{"status":"none"},"review":{"status":"pending"}}
+{"id":"c1","contract":"llm-trainer/v1","type":"conversation","messages":[{"role":"user","content":"Hi"},{"role":"assistant","content":"Hello","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]}` + gates + `}
+{"id":"c1","contract":"llm-trainer/v1","type":"conversation","messages":[{"role":"user","content":"Hi"},{"role":"assistant","content":"Hello","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]}` + gates + `}
 `
 	out, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.import_jsonl", mustJSON(t, map[string]any{
 		"datasetId": "ds-dup", "createDataset": true, "jsonl": bad,
@@ -100,7 +100,7 @@ func TestImportRejectsConsentReviewAndDuplicates(t *testing.T) {
 	}
 
 	again, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.import_jsonl", mustJSON(t, map[string]any{
-		"datasetId": "ds-dup", "jsonl": `{"id":"c1","schema_version":"1.0","type":"conversation","messages":[{"role":"user","content":"Hi"},{"role":"assistant","content":"Hello","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]}` + gates + `}`,
+		"datasetId": "ds-dup", "jsonl": `{"id":"c1","contract":"llm-trainer/v1","type":"conversation","messages":[{"role":"user","content":"Hi"},{"role":"assistant","content":"Hello","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]}` + gates + `}`,
 	}))
 	if err != nil {
 		t.Fatal(err)

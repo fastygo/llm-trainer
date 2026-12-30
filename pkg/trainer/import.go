@@ -88,15 +88,14 @@ func (m *Module) handleImportJSONL(ctx context.Context, req ports.ActionRequest)
 		if len(line) == 0 {
 			continue
 		}
-		rec, err := record.ParseLine(line)
+		rec, err := record.ValidateJSON(line)
 		if err != nil {
+			id := ""
+			if rec.ID != "" {
+				id = rec.ID
+			}
 			report.Rejected++
-			report.Issues = append(report.Issues, record.Issue{Line: lineNo, Reason: err.Error()})
-			continue
-		}
-		if err := record.Validate(rec); err != nil {
-			report.Rejected++
-			report.Issues = append(report.Issues, record.Issue{Line: lineNo, ID: rec.ID, Reason: err.Error()})
+			report.Issues = append(report.Issues, record.Issue{Line: lineNo, ID: id, Reason: err.Error()})
 			continue
 		}
 		if seen[rec.ID] || batchSeen[rec.ID] {
@@ -174,6 +173,12 @@ func itemData(datasetID string, rec record.Record) map[string]any {
 	}
 	if rec.ProductArea != "" {
 		data["productArea"] = rec.ProductArea
+	}
+	if rec.SourceTraceID != "" {
+		data["sourceTraceId"] = rec.SourceTraceID
+	}
+	if rec.SessionID != "" {
+		data["sessionId"] = rec.SessionID
 	}
 	split := rec.Split
 	if split == "" {

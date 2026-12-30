@@ -1,4 +1,4 @@
-// Package record defines the JSONL training-record types and structural validation.
+// Package record defines the JSONL training-record types and contract validation.
 package record
 
 import (
@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/fastygo/llm-trainer/contracts"
 	"github.com/fastygo/llm-trainer/pkg/provenance"
 )
 
-const SchemaVersion = "1.0"
+// ContractID is the required value of the "contract" field.
+const ContractID = contracts.ContractID
 
 // Types of JSONL records.
 const (
@@ -19,26 +21,35 @@ const (
 	TypeDPO          = "dpo"
 )
 
-// Record is one JSONL line.
+// Record is one JSONL line (llm-trainer/v1).
 type Record struct {
-	ID             string          `json:"id"`
-	SchemaVersion  string          `json:"schema_version"`
-	Type           string          `json:"type"`
-	Messages       []Message       `json:"messages"`
-	Context        []any           `json:"context,omitempty"`
-	Chosen         []Message       `json:"chosen,omitempty"`
-	Rejected       []Message       `json:"rejected,omitempty"`
-	Signal         json.RawMessage `json:"signal,omitempty"`
-	Source         json.RawMessage `json:"source,omitempty"`
-	Provenance     Provenance      `json:"provenance"`
-	Consent        json.RawMessage `json:"consent,omitempty"`
-	Anonymization  json.RawMessage `json:"anonymization,omitempty"`
-	Locale         string          `json:"locale,omitempty"`
-	ProductArea    string          `json:"product_area,omitempty"`
-	CreatedAt      string          `json:"created_at,omitempty"`
-	Review         json.RawMessage `json:"review,omitempty"`
-	Split          string          `json:"split,omitempty"`
-	DatasetVersion string          `json:"dataset_version,omitempty"`
+	Contract            string          `json:"contract"`
+	ID                  string          `json:"id"`
+	Type                string          `json:"type"`
+	Messages            []Message       `json:"messages"`
+	Chosen              []Message       `json:"chosen,omitempty"`
+	Rejected            []Message       `json:"rejected,omitempty"`
+	Input               json.RawMessage `json:"input,omitempty"`
+	ExpectedOutput      json.RawMessage `json:"expectedOutput,omitempty"`
+	Metadata            json.RawMessage `json:"metadata,omitempty"`
+	SourceTraceID       string          `json:"sourceTraceId,omitempty"`
+	SourceObservationID string          `json:"sourceObservationId,omitempty"`
+	SessionID           string          `json:"sessionId,omitempty"`
+	Observation         json.RawMessage `json:"observation,omitempty"`
+	Scores              json.RawMessage `json:"scores,omitempty"`
+	ScoreConfigs        json.RawMessage `json:"scoreConfigs,omitempty"`
+	Context             []any           `json:"context,omitempty"`
+	Signal              json.RawMessage `json:"signal,omitempty"`
+	Source              json.RawMessage `json:"source,omitempty"`
+	Provenance          Provenance      `json:"provenance"`
+	Consent             json.RawMessage `json:"consent,omitempty"`
+	Anonymization       json.RawMessage `json:"anonymization,omitempty"`
+	Locale              string          `json:"locale,omitempty"`
+	ProductArea         string          `json:"productArea,omitempty"`
+	CreatedAt           string          `json:"createdAt,omitempty"`
+	Review              json.RawMessage `json:"review,omitempty"`
+	Split               string          `json:"split,omitempty"`
+	DatasetVersion      string          `json:"datasetVersion,omitempty"`
 }
 
 // Message is one chat turn.
@@ -60,8 +71,11 @@ type Issue struct {
 	Reason string `json:"reason"`
 }
 
-// ParseLine decodes one JSONL line.
+// ParseLine decodes one JSONL line and rejects duplicate keys.
 func ParseLine(line []byte) (Record, error) {
+	if err := rejectDuplicateKeys(line); err != nil {
+		return Record{}, err
+	}
 	var rec Record
 	if err := json.Unmarshal(line, &rec); err != nil {
 		return Record{}, fmt.Errorf("invalid JSON: %w", err)
@@ -69,59 +83,62 @@ func ParseLine(line []byte) (Record, error) {
 	return rec, nil
 }
 
-// Validate checks structure, type-specific fields, and provenance.
+// ValidateJSON is the import path: duplicate keys, published JSON Schema, then provenance allow-list.
+func ValidateJSON(line []byte) (Record, error) {
+	if err := rejectDuplicateKeys(line); err != nil {
+		return Record{}, err
+	}
+	var inst any
+	if err := json.Unmarshal(line, &inst); err != nil {
+		return Record{}, fmt.Errorf("invalid JSON: %w", err)
+	}
+	obj, _ := inst.(map[string]any)
+	id, _ := obj["id"].(string)
+	c, _ := obj["contract"].(string)
+	if strings.TrimSpace(c) == "" {
+		return Record{}, fmt.Errorf("id %s: missing contract (want %s)", id, ContractID)
+	}
+	if c != ContractID {
+		return Record{}, fmt.Errorf("id %s: unknown contract %q (want %s)", id, c, ContractID)
+	}
+	if err := ValidateAgainstSchema(inst); err != nil {
+		return Record{}, err
+	}
+	var rec Record
+	if err := json.Unmarshal(line, &rec); err != nil {
+		return Record{}, fmt.Errorf("invalid JSON: %w", err)
+	}
+	if err := checkProvenance(rec); err != nil {
+		return Record{}, err
+	}
+	return rec, nil
+}
+
+// Validate checks a decoded record against the published schema and provenance rules.
 func Validate(rec Record) error {
-	if strings.TrimSpace(rec.ID) == "" {
-		return fmt.Errorf("id is required")
+	b, err := json.Marshal(rec)
+	if err != nil {
+		return err
 	}
-	if rec.SchemaVersion != "" && rec.SchemaVersion != SchemaVersion {
-		return fmt.Errorf("unsupported schema_version %q", rec.SchemaVersion)
-	}
-	switch rec.Type {
-	case TypeConversation, TypeFeedback, TypeSFT, TypeDPO:
-	default:
-		return fmt.Errorf("type must be conversation, feedback, sft or dpo (got %q)", rec.Type)
-	}
-	if len(rec.Messages) == 0 {
-		return fmt.Errorf("messages is required")
+	_, err = ValidateJSON(b)
+	return err
+}
+
+func checkProvenance(rec Record) error {
+	if r := provenance.CheckTurns(rec.Provenance.Turns); !r.OK {
+		return fmt.Errorf("provenance: %s", r.Reason)
 	}
 	if err := checkAssistantGenerators(rec.Messages, "messages"); err != nil {
 		return err
 	}
-	if rec.Type == TypeDPO {
-		if len(rec.Chosen) == 0 || len(rec.Rejected) == 0 {
-			return fmt.Errorf("dpo records require chosen and rejected")
-		}
-	}
 	if err := checkAssistantGenerators(rec.Chosen, "chosen"); err != nil {
 		return err
 	}
-	if err := checkAssistantGenerators(rec.Rejected, "rejected"); err != nil {
-		return err
-	}
-	if r := provenance.CheckTurns(rec.Provenance.Turns); !r.OK {
-		return fmt.Errorf("provenance: %s", r.Reason)
-	}
-	if err := CheckConsent(rec.Consent); err != nil {
-		return err
-	}
-	if err := CheckAnonymization(rec.Anonymization); err != nil {
-		return err
-	}
-	if err := CheckReview(rec.Review); err != nil {
-		return err
-	}
-	return nil
+	return checkAssistantGenerators(rec.Rejected, "rejected")
 }
 
 func checkAssistantGenerators(msgs []Message, field string) error {
 	for i, m := range msgs {
-		if m.Role != "system" && m.Role != "user" && m.Role != "assistant" {
-			return fmt.Errorf("%s[%d].role is invalid", field, i)
-		}
-		if strings.TrimSpace(m.Content) == "" {
-			return fmt.Errorf("%s[%d].content is required", field, i)
-		}
 		if m.Role != "assistant" {
 			continue
 		}
