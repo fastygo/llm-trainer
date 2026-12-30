@@ -14,10 +14,11 @@ import (
 
 func (m *Module) handleRunCreate(ctx context.Context, req ports.ActionRequest) (any, error) {
 	var in struct {
-		Name      string `json:"name"`
-		Type      string `json:"type"`
-		DatasetID string `json:"datasetId"`
-		Recipe    Recipe `json:"recipe"`
+		Name             string `json:"name"`
+		Type             string `json:"type"`
+		DatasetID        string `json:"datasetId"`
+		DatasetVersionID string `json:"datasetVersionId"`
+		Recipe           Recipe `json:"recipe"`
 	}
 	if err := json.Unmarshal(req.Input, &in); err != nil {
 		return nil, fmt.Errorf("%w: invalid runs.create payload", domain.ErrValidation)
@@ -28,30 +29,52 @@ func (m *Module) handleRunCreate(ctx context.Context, req ports.ActionRequest) (
 	if strings.TrimSpace(in.DatasetID) == "" {
 		return nil, fmt.Errorf("%w: datasetId is required", domain.ErrValidation)
 	}
+	if _, err := m.svc.GetRecord(ctx, req.Principal, req.DatasetID, ColDatasets, in.DatasetID); err != nil {
+		return nil, fmt.Errorf("%w: unknown training dataset %q", domain.ErrNotFound, in.DatasetID)
+	}
+	var ver domain.Record
+	var err error
+	if strings.TrimSpace(in.DatasetVersionID) != "" {
+		ver, err = m.svc.GetRecord(ctx, req.Principal, req.DatasetID, ColDatasetVersions, in.DatasetVersionID)
+		if err != nil {
+			return nil, fmt.Errorf("%w: unknown dataset version %q", domain.ErrNotFound, in.DatasetVersionID)
+		}
+		if asString(ver.Data["datasetId"]) != in.DatasetID {
+			return nil, fmt.Errorf("%w: dataset version %s does not belong to dataset %s", domain.ErrValidation, in.DatasetVersionID, in.DatasetID)
+		}
+	} else {
+		ver, err = m.latestDatasetVersion(ctx, req.Principal, req.DatasetID, in.DatasetID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	trainCount := int(asInt64(ver.Data["trainCount"]))
+	if trainCount <= 0 {
+		return nil, fmt.Errorf("%w: no train-split records; refusing to create a run on an empty train set", domain.ErrValidation)
+	}
 	recipe := defaultRecipe(in.Recipe)
 	base := recipe.BaseModel
 	if strings.TrimSpace(base) == "" {
 		return nil, fmt.Errorf("%w: recipe.baseModel is required", domain.ErrValidation)
 	}
-	itemCount := 0
-	if ds, err := m.svc.GetRecord(ctx, req.Principal, req.DatasetID, ColDatasets, in.DatasetID); err == nil {
-		itemCount = int(asInt64(ds.Data["itemCount"]))
-	}
-	est := EstimateRecipe(recipe, itemCount)
+	est := EstimateRecipe(recipe, trainCount)
 	name := in.Name
 	if name == "" {
 		name = in.Type + "-" + in.DatasetID
 	}
 	rec, err := m.svc.CreateRecord(ctx, req.Principal, req.DatasetID, ColRuns, "", map[string]any{
-		"name":            name,
-		"type":            in.Type,
-		"baseModel":       base,
-		"datasetId":       in.DatasetID,
-		"recipe":          recipe,
-		"status":          StatusPendingApproval,
-		"approvalState":   ApprovalPending,
-		"estimateCostUsd": est.CostUSD,
-		"estimateSeconds": est.Seconds,
+		"name":               name,
+		"type":               in.Type,
+		"baseModel":          base,
+		"datasetId":          in.DatasetID,
+		"datasetVersionId":   ver.ID,
+		"datasetVersionHash": asString(ver.Data["hash"]),
+		"trainRecordIds":     trainIDsFromVersion(ver),
+		"recipe":             recipe,
+		"status":             StatusPendingApproval,
+		"approvalState":      ApprovalPending,
+		"estimateCostUsd":    est.CostUSD,
+		"estimateSeconds":    est.Seconds,
 	})
 	if err != nil {
 		return nil, err

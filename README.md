@@ -2,7 +2,7 @@
 
 Standalone full-cycle LLM training foundation: datasets → SFT → DPO → eval suite → promote → export GGUF Q8_0 → bundle (weights + datasets + eval suite + training recipe + agent harness).
 
-Built as a **domain module + starter binary** on [fastygo/server](https://github.com/fastygo/server) (Entity v3, sqlite/postgres, REST, MCP JSON-RPC 2.0, jobs) and [fastygo/core](https://github.com/fastygo/core) (admin panel). The wiring follows [fastygo/adminity](https://github.com/fastygo/adminity). LLM Trainer does not reimplement storage, REST, MCP, or the panel. See [docs/adr/ADR-0001-architecture-and-dependency-direction.md](docs/adr/ADR-0001-architecture-and-dependency-direction.md) and [ADR-0002](docs/adr/ADR-0002-panel-slices-and-leases.md).
+Built as a **domain module + starter binary** on [fastygo/server](https://github.com/fastygo/server) (Entity v3, sqlite/postgres, REST, MCP JSON-RPC 2.0, jobs) and [fastygo/core](https://github.com/fastygo/core) (admin panel). The wiring follows [fastygo/adminity](https://github.com/fastygo/adminity). LLM Trainer does not reimplement storage, REST, MCP, or the panel. See [docs/adr/ADR-0001-architecture-and-dependency-direction.md](docs/adr/ADR-0001-architecture-and-dependency-direction.md), [ADR-0002](docs/adr/ADR-0002-panel-slices-and-leases.md), [ADR-0003](docs/adr/ADR-0003-dataset-versioning.md), [ADR-0004](docs/adr/ADR-0004-owner-only-approval.md), and [ADR-0005](docs/adr/ADR-0005-auth-model.md).
 
 It is meant to run in the owner's infrastructure and in a client's VPC. There is no outbound telemetry.
 
@@ -19,8 +19,8 @@ LLMTRAINER_ENV=dev LLMTRAINER_OFFLINE=1 ./llm-trainer serve
 ```
 
 - Training console (mobile sheet menu, table + detail side panel, approve-spend dialog): http://127.0.0.1:8080/ and `/console`
-- Core Svelte panel (Langfuse-like resources, skins Sky / Minimal / Grafite, system/light/dark): http://127.0.0.1:8080/admin — login `admin` / `admin@123`
-- REST `/api/v1`, MCP `POST /mcp`
+- Core Svelte panel (Langfuse-like resources, skins Sky / Minimal / Grafite, system/light/dark): http://127.0.0.1:8080/admin
+- REST `/api/v1`, MCP `POST /mcp` (in production, send `Authorization: Bearer <token>`)
 
 Rebuild the embedded panel after changing `web/` or bumping the core pin:
 
@@ -84,7 +84,9 @@ Import **rejects** any record whose answer provenance is a frontier model (Claud
 
 ## Spend approval (hard rule)
 
-Creating a run never queues work. The run is `pending_approval` with a cost/time estimate (planning figure, not a quote). Only `trainer.runs.approve` moves it to `queued`. Workers take an exclusive lease on claim.
+Creating a run never queues work. The run is `pending_approval` with a cost/time estimate (planning figure, not a quote). Only `trainer.runs.approve` (owner-only) moves it to `queued`. An MCP agent can create a run and call `trainer.preview` but cannot approve its own run. Workers take an exclusive lease on claim and send `LLMTRAINER_WORKER_TOKEN` outside the lab.
+
+Import requires consent purpose `llm_training`, anonymization other than `none`, and review `approved`. Record ids are unique within a dataset. Import publishes an immutable dataset version; a run binds to that version. Only the train split is trained; an empty train set fails.
 
 ## Eval arena
 
@@ -98,11 +100,14 @@ Creating a run never queues work. The run is `pending_approval` with a cost/time
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `LLMTRAINER_ENV` / `APP_ENV` | `production` | `dev` enables the core panel login |
+| `LLMTRAINER_ENV` / `APP_ENV` | `production` | `dev` enables the core panel and (with OFFLINE) lab auth |
 | `LLMTRAINER_DATA` | `data` | Databases and artifacts |
 | `LLMTRAINER_DSN` | `sqlite://<data>/trainer.db` | Core store (`sqlite://` or `postgres://`) |
 | `LLMTRAINER_LISTEN` | `127.0.0.1:8080` | HTTP bind address |
-| `LLMTRAINER_OFFLINE` | `1` | OfflinePrincipal for REST/MCP (single-user / client lab) |
+| `LLMTRAINER_OFFLINE` | `1` in **dev only** | OfflinePrincipal for REST/MCP. Ignored in production. |
+| `LLMTRAINER_OWNER_TOKEN` | empty | Required to `serve` in production. RoleAdmin, MCP full access. |
+| `LLMTRAINER_WORKER_TOKEN` | empty | Worker bearer token (RoleWrite). |
+| `LLMTRAINER_AGENT_TOKEN` | empty | MCP agent token (RoleWrite, cannot approve/promote). |
 | `LLMTRAINER_JUDGE` | `stub` | Set `gigachat` plus `CLOUDRU_API_KEY` to use GigaChat-4-708B |
 | `CLOUDRU_API_KEY` | empty | Cloud.ru Foundation Models key (never committed) |
 | `LLMTRAINER_STUB` | unset | Worker: skip HF/TRL and write a GGUF marker file |

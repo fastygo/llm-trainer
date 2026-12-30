@@ -1,20 +1,29 @@
 package trainer
 
-import "time"
+import (
+	"time"
+
+	"github.com/fastygo/server/pkg/domain"
+)
 
 // Collection names in the Entity v3 model. Langfuse vocabulary plus training screens.
 const (
-	ColDatasets     = "datasets"
-	ColDatasetItems = "dataset_items"
-	ColEvalSuites   = "eval_suites"
-	ColEvalCases    = "eval_cases"
-	ColExperiments  = "experiments"
-	ColScores       = "scores"
-	ColRuns         = "runs"
-	ColModels       = "models"
-	ColExports      = "exports"
-	ColBundles      = "bundles"
+	ColDatasets        = "datasets"
+	ColDatasetItems    = "dataset_items"
+	ColDatasetVersions = "dataset_versions"
+	ColEvalSuites      = "eval_suites"
+	ColEvalCases       = "eval_cases"
+	ColExperiments     = "experiments"
+	ColScores          = "scores"
+	ColRuns            = "runs"
+	ColModels          = "models"
+	ColExports         = "exports"
+	ColBundles         = "bundles"
 )
+
+// CapApprove is the owner-only capability for spend approval, reject, and promote.
+// RoleAdmin includes schema.write; RoleWrite and DefaultAgentPrincipal do not.
+const CapApprove = domain.CapSchemaWrite
 
 // Run statuses. Creating a run always lands in pending_approval.
 const (
@@ -39,6 +48,7 @@ const (
 )
 
 const (
+	SplitTrain       = "train"
 	SplitHoldoutEval = "holdout_eval"
 	SplitUnseen      = "unseen"
 )

@@ -7,7 +7,7 @@ import (
 )
 
 func TestParseAndValidateAllowedAndFrontier(t *testing.T) {
-	good := `{"id":"1","schema_version":"1.0","type":"sft","messages":[{"role":"user","content":"Q"},{"role":"assistant","content":"A","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"Qwen/Qwen3-1.7B","provider":"cloud_ru","license":"Apache-2.0","training_allowed":true}]}}`
+	good := `{"id":"1","schema_version":"1.0","type":"sft","messages":[{"role":"user","content":"Q"},{"role":"assistant","content":"A","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"Qwen/Qwen3-1.7B","provider":"cloud_ru","license":"Apache-2.0","training_allowed":true}]},"consent":{"purposes":["llm_training"]},"anonymization":{"status":"not_applicable"},"review":{"status":"approved"}}`
 	rec, err := record.ParseLine([]byte(good))
 	if err != nil {
 		t.Fatal(err)

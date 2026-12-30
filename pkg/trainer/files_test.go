@@ -1,6 +1,7 @@
 package trainer_test
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -46,5 +47,18 @@ func TestImportSampleAndForbiddenFiles(t *testing.T) {
 	rep = out.(trainer.ImportReport)
 	if rep.Accepted != 0 || rep.Rejected != 4 {
 		t.Fatalf("forbidden.jsonl must reject all four frontier rows: %+v", rep)
+	}
+}
+
+func TestWebDoesNotAssignInnerHTML(t *testing.T) {
+	for _, rel := range []string{"web/console.html", "web/overlay.js"} {
+		p := filepath.Join("..", "..", rel)
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Contains(b, []byte("innerHTML")) {
+			t.Errorf("%s must not use innerHTML; render record data with textContent and DOM APIs", rel)
+		}
 	}
 }

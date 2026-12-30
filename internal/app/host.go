@@ -46,6 +46,9 @@ func newConsole(ui fs.FS) http.Handler {
 
 // Serve starts the HTTP server until ctx is cancelled.
 func Serve(ctx context.Context, h http.Handler) error {
+	if err := RequireServeAuth(); err != nil {
+		return err
+	}
 	addr := ListenAddr()
 	srv := &http.Server{
 		Addr:              addr,

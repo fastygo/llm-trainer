@@ -147,17 +147,63 @@
       const spend = document.getElementById("spend");
       let spendId = "";
       const fmt = (v) => v == null ? "" : (typeof v === "object" ? JSON.stringify(v) : String(v));
-      const escape = (s) => String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+      function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+      function h(tag, attrs) {
+        const n = document.createElement(tag);
+        const a = attrs || {};
+        Object.keys(a).forEach(function (k) {
+          if (k === "className") n.className = a[k];
+          else if (k === "text") n.textContent = a[k];
+          else n.setAttribute(k, a[k]);
+        });
+        for (let i = 2; i < arguments.length; i++) {
+          const c = arguments[i];
+          if (c == null) continue;
+          n.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+        }
+        return n;
+      }
       function openDetail(title, rec) {
         detail.classList.add("open");
-        const rows = Object.keys(rec.data || {}).map(k => "<dt>" + escape(k) + "</dt><dd><pre>" + escape(fmt(rec.data[k])) + "</pre></dd>").join("");
-        detail.innerHTML = "<h3>" + escape(title) + "</h3><p class='muted'>" + escape(rec.id) + "</p><dl>" + rows + "</dl>";
+        clear(detail);
+        detail.appendChild(h("h3", { text: title || "" }));
+        detail.appendChild(h("p", { className: "muted", text: rec.id || "" }));
+        const dl = h("dl");
+        Object.keys(rec.data || {}).forEach(function (k) {
+          dl.appendChild(h("dt", { text: k }));
+          const dd = h("dd");
+          dd.appendChild(h("pre", { text: fmt(rec.data[k]) }));
+          dl.appendChild(dd);
+        });
+        detail.appendChild(dl);
       }
       function table(cols, rows, onRow) {
-        const h = cols.map(c => "<th>" + c + "</th>").join("");
-        const b = (rows || []).map((r, i) => "<tr data-i='" + i + "'>" + cols.map(c => "<td>" + escape(fmt(r.data ? r.data[c] : r[c])) + "</td>").join("") + "</tr>").join("");
-        el.insertAdjacentHTML("beforeend", "<div style='overflow:auto'><table><thead><tr>" + h + "</tr></thead><tbody>" + b + "</tbody></table></div>");
-        if (onRow) el.querySelectorAll("tbody tr").forEach(tr => tr.onclick = () => onRow(rows[Number(tr.dataset.i)]));
+        const wrap = h("div");
+        wrap.style.overflow = "auto";
+        const tbl = h("table");
+        const thead = h("thead");
+        const hr = h("tr");
+        cols.forEach(function (c) { hr.appendChild(h("th", { text: c })); });
+        thead.appendChild(hr);
+        tbl.appendChild(thead);
+        const tbody = h("tbody");
+        (rows || []).forEach(function (r, i) {
+          const tr = h("tr");
+          tr.dataset.i = String(i);
+          cols.forEach(function (c) {
+            tr.appendChild(h("td", { text: fmt(r.data ? r.data[c] : r[c]) }));
+          });
+          if (onRow) tr.onclick = function () { onRow(r); };
+          tbody.appendChild(tr);
+        });
+        tbl.appendChild(tbody);
+        wrap.appendChild(tbl);
+        el.appendChild(wrap);
+      }
+      function heading(title, note) {
+        clear(el);
+        el.appendChild(h("h2", { text: title }));
+        if (note) el.appendChild(h("p", { className: "muted", text: note }));
       }
       function applyTheme(t) {
         localStorage.setItem("adminity.theme", t);
@@ -190,16 +236,16 @@
       });
 
       const views = {
-        datasets: async () => { const d = await list("datasets"); el.innerHTML = "<h2>Datasets</h2>"; table(["name","version","status","itemCount"], d.records, r => openDetail(r.data.name, r)); },
-        items: async () => { const d = await list("dataset_items"); el.innerHTML = "<h2>Dataset items</h2>"; table(["recordId","type","datasetId","reviewStatus","split"], d.records, r => openDetail(r.data.recordId, r)); },
-        experiments: async () => { const d = await list("experiments"); el.innerHTML = "<h2>Experiments</h2>"; table(["name","suiteId","status"], d.records, r => openDetail(r.data.name, r)); },
-        scores: async () => { const d = await list("scores"); el.innerHTML = "<h2>Scores</h2>"; table(["experimentId","caseId","axis","value","judge"], d.records, r => openDetail("Score", r)); },
-        models: async () => { const d = await list("models"); el.innerHTML = "<h2>Model registry</h2>"; table(["name","baseModel","promoted","quant","runId"], d.records, r => openDetail(r.data.name, r)); },
-        exports: async () => { const d = await list("exports"); el.innerHTML = "<h2>Export (GGUF Q8_0)</h2>"; table(["modelId","format","status","path"], d.records, r => openDetail("Export", r)); },
-        bundles: async () => { const d = await list("bundles"); el.innerHTML = "<h2>Bundle</h2>"; table(["name","modelId","status","path"], d.records, r => openDetail(r.data.name, r)); },
+        datasets: async () => { const d = await list("datasets"); heading("Datasets"); table(["name","version","status","itemCount"], d.records, r => openDetail(r.data.name, r)); },
+        items: async () => { const d = await list("dataset_items"); heading("Dataset items"); table(["recordId","type","datasetId","reviewStatus","split"], d.records, r => openDetail(r.data.recordId, r)); },
+        experiments: async () => { const d = await list("experiments"); heading("Experiments"); table(["name","suiteId","status"], d.records, r => openDetail(r.data.name, r)); },
+        scores: async () => { const d = await list("scores"); heading("Scores"); table(["experimentId","caseId","axis","value","judge"], d.records, r => openDetail("Score", r)); },
+        models: async () => { const d = await list("models"); heading("Model registry"); table(["name","baseModel","promoted","quant","runId"], d.records, r => openDetail(r.data.name, r)); },
+        exports: async () => { const d = await list("exports"); heading("Export (GGUF Q8_0)"); table(["modelId","format","status","path"], d.records, r => openDetail("Export", r)); },
+        bundles: async () => { const d = await list("bundles"); heading("Bundle"); table(["name","modelId","status","path"], d.records, r => openDetail(r.data.name, r)); },
         runs: async () => {
           const d = await list("runs");
-          el.innerHTML = "<h2>Runs</h2><p class='muted'>A run starts as pending_approval. Approve spend before the worker can claim it.</p>";
+          heading("Runs", "A run starts as pending_approval. Approve spend before the worker can claim it.");
           table(["name","type","status","approvalState","estimateCostUsd","baseModel"], d.records, r => {
             openDetail(r.data.name || r.id, r);
             if (r.data.status === "pending_approval") {
@@ -212,13 +258,24 @@
         },
         preview: async () => {
           const prev = await action("trainer.preview", {});
-          el.innerHTML = "<h2>Training preview</h2><p class='muted'>" + escape(prev.note || "") + "</p>" +
-            "<label>Training dataset id</label><input id='dsid' value='godudy-ds-v0' />" +
-            "<label>JSONL</label><textarea id='jsonl' placeholder='one JSON object per line'></textarea>" +
-            "<div class='row'><button class='btn' id='imp'>Import</button><button class='btn secondary' id='mk'>Create smoke SFT run</button></div><pre id='out'></pre>";
+          heading("Training preview", prev.note || "");
+          el.appendChild(h("label", { text: "Training dataset id" }));
+          const dsid = h("input", { id: "dsid" });
+          dsid.value = "godudy-ds-v0";
+          el.appendChild(dsid);
+          el.appendChild(h("label", { text: "JSONL" }));
+          const jsonl = h("textarea", { id: "jsonl", placeholder: "one JSON object per line" });
+          el.appendChild(jsonl);
+          const row = h("div", { className: "row" });
+          const imp = h("button", { className: "btn", id: "imp", text: "Import" });
+          const mk = h("button", { className: "btn secondary", id: "mk", text: "Create smoke SFT run" });
+          row.appendChild(imp); row.appendChild(mk);
+          el.appendChild(row);
+          const out = h("pre", { id: "out" });
+          el.appendChild(out);
           const runs = prev.runs || [];
           if (runs.length) {
-            el.insertAdjacentHTML("beforeend", "<h3>Pending approval</h3>");
+            el.appendChild(h("h3", { text: "Pending approval" }));
             table(["name","type","baseModel","estimateCostUsd","estimateSeconds"], runs.map(r => ({ id: r.id, data: r })), r => {
               openDetail(r.data.name || r.id, r);
               const b = document.createElement("button");
@@ -227,13 +284,13 @@
               detail.appendChild(b);
             });
           }
-          document.getElementById("imp").onclick = async () => {
-            const r = await action("trainer.import_jsonl", { datasetId: document.getElementById("dsid").value, createDataset: true, jsonl: document.getElementById("jsonl").value });
-            document.getElementById("out").textContent = JSON.stringify(r, null, 2);
+          imp.onclick = async () => {
+            const r = await action("trainer.import_jsonl", { datasetId: dsid.value, createDataset: true, jsonl: jsonl.value });
+            out.textContent = JSON.stringify(r, null, 2);
           };
-          document.getElementById("mk").onclick = async () => {
-            const r = await action("trainer.runs.create", { type: "sft", datasetId: document.getElementById("dsid").value, recipe: { preset: "smoke" } });
-            document.getElementById("out").textContent = JSON.stringify(r, null, 2);
+          mk.onclick = async () => {
+            const r = await action("trainer.runs.create", { type: "sft", datasetId: dsid.value, recipe: { preset: "smoke" } });
+            out.textContent = JSON.stringify(r, null, 2);
             views.preview();
           };
         }

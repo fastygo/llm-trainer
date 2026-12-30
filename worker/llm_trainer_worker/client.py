@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import urllib.error
 import urllib.request
 from typing import Any
@@ -11,10 +12,23 @@ from typing import Any
 class TrainerClient:
     """Calls /api/v1 on a running llm-trainer host."""
 
-    def __init__(self, base_url: str, dataset_id: str = "trainer", timeout: float = 60.0) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        dataset_id: str = "trainer",
+        timeout: float = 60.0,
+        token: str = "",
+    ) -> None:
         self.base_url = base_url.rstrip("/")
         self.dataset_id = dataset_id
         self.timeout = timeout
+        self.token = token or os.environ.get("LLMTRAINER_WORKER_TOKEN", "")
+
+    def _headers(self) -> dict[str, str]:
+        headers = {"Content-Type": "application/json", "Accept": "application/json"}
+        if self.token:
+            headers["Authorization"] = "Bearer " + self.token
+        return headers
 
     def action(self, name: str, payload: dict[str, Any] | None = None) -> Any:
         url = f"{self.base_url}/api/v1/datasets/{self.dataset_id}/actions/{name}"
@@ -23,7 +37,7 @@ class TrainerClient:
             url,
             data=body,
             method="POST",
-            headers={"Content-Type": "application/json", "Accept": "application/json"},
+            headers=self._headers(),
         )
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
@@ -37,7 +51,7 @@ class TrainerClient:
 
     def list_records(self, collection: str) -> list[dict[str, Any]]:
         url = f"{self.base_url}/api/v1/datasets/{self.dataset_id}/collections/{collection}/records"
-        req = urllib.request.Request(url, headers={"Accept": "application/json"})
+        req = urllib.request.Request(url, headers=self._headers())
         with urllib.request.urlopen(req, timeout=self.timeout) as resp:
             data = json.loads(resp.read().decode("utf-8"))
         return list(data.get("records") or [])

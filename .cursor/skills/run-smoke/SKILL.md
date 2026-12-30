@@ -31,6 +31,6 @@ Record the result against `testdata/fixtures/cpu-smoke.json`.
 
 ## Panel
 
-In `LLMTRAINER_ENV=dev`, open `/admin` (login `admin` / `admin@123`) and `/console`.
+In `LLMTRAINER_ENV=dev` with `LLMTRAINER_OFFLINE=1`, open `/admin` and `/console`.
 Confirm skins Sky / Minimal / Grafite, system/light/dark, mobile sheet menu, and the
 approve-spend dialog on a pending run.

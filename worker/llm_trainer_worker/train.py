@@ -10,14 +10,26 @@ from .export import convert_to_gguf_q8_0, write_stub_gguf
 from .recipes import is_stub
 
 
-def dump_items_jsonl(items: list[dict[str, Any]], path: Path, run_type: str) -> int:
-    """Write dataset_items records as JSONL the trainer can consume."""
+def dump_items_jsonl(
+    items: list[dict[str, Any]],
+    path: Path,
+    run_type: str,
+    train_ids: list[str] | None = None,
+) -> int:
+    """Write train-split dataset_items as JSONL. Validation/test/holdout rows are skipped."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    allowed = set(train_ids or [])
     n = 0
     with path.open("w", encoding="utf-8") as f:
         for rec in items:
             data = rec.get("data") or rec
             payload = data.get("payload") or data
+            split = str(data.get("split") or payload.get("split") or "")
+            if split != "train":
+                continue
+            rid = str(data.get("recordId") or payload.get("id") or rec.get("id") or "")
+            if allowed and rid not in allowed:
+                continue
             if run_type == "dpo" and data.get("type") not in ("dpo",):
                 continue
             f.write(json.dumps(payload, ensure_ascii=False) + "\n")
@@ -33,6 +45,8 @@ def run_training(
     env_stub: str | None = None,
 ) -> dict[str, Any]:
     """Train and export. Returns metrics and the GGUF path."""
+    if not jsonl_path.exists() or not jsonl_path.read_text(encoding="utf-8").strip():
+        raise RuntimeError("no train-split records; refusing to train on an empty set")
     out_dir.mkdir(parents=True, exist_ok=True)
     gguf_path = out_dir / "model.gguf"
     if is_stub(recipe, env_stub):
@@ -91,9 +105,7 @@ def _train_hf(run_type: str, recipe: dict[str, Any], jsonl_path: Path, out_dir: 
 
     rows = _load_sft_rows(jsonl_path) if run_type == "sft" else _load_dpo_rows(jsonl_path)
     if not rows:
-        rows = [{"text": "user: hi\nassistant: hello"}] if run_type == "sft" else [
-            {"prompt": "hi", "chosen": "hello", "rejected": "nope"}
-        ]
+        raise RuntimeError("no train-split records; refusing to train on an empty set")
     ds = Dataset.from_list(rows)
     adapter_dir = out_dir / "adapter"
     adapter_dir.mkdir(parents=True, exist_ok=True)

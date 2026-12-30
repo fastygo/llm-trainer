@@ -85,26 +85,53 @@ func Validate(rec Record) error {
 	if len(rec.Messages) == 0 {
 		return fmt.Errorf("messages is required")
 	}
-	for i, m := range rec.Messages {
-		if m.Role != "system" && m.Role != "user" && m.Role != "assistant" {
-			return fmt.Errorf("messages[%d].role is invalid", i)
-		}
-		if strings.TrimSpace(m.Content) == "" {
-			return fmt.Errorf("messages[%d].content is required", i)
-		}
-		if m.Role == "assistant" && strings.TrimSpace(m.Generator) != "" {
-			if r := provenance.CheckTurn(provenance.Turn{Model: m.Generator, TrainingAllowed: true}); !r.OK {
-				return fmt.Errorf("messages[%d].generator: %s", i, r.Reason)
-			}
-		}
+	if err := checkAssistantGenerators(rec.Messages, "messages"); err != nil {
+		return err
 	}
 	if rec.Type == TypeDPO {
 		if len(rec.Chosen) == 0 || len(rec.Rejected) == 0 {
 			return fmt.Errorf("dpo records require chosen and rejected")
 		}
 	}
+	if err := checkAssistantGenerators(rec.Chosen, "chosen"); err != nil {
+		return err
+	}
+	if err := checkAssistantGenerators(rec.Rejected, "rejected"); err != nil {
+		return err
+	}
 	if r := provenance.CheckTurns(rec.Provenance.Turns); !r.OK {
 		return fmt.Errorf("provenance: %s", r.Reason)
+	}
+	if err := CheckConsent(rec.Consent); err != nil {
+		return err
+	}
+	if err := CheckAnonymization(rec.Anonymization); err != nil {
+		return err
+	}
+	if err := CheckReview(rec.Review); err != nil {
+		return err
+	}
+	return nil
+}
+
+func checkAssistantGenerators(msgs []Message, field string) error {
+	for i, m := range msgs {
+		if m.Role != "system" && m.Role != "user" && m.Role != "assistant" {
+			return fmt.Errorf("%s[%d].role is invalid", field, i)
+		}
+		if strings.TrimSpace(m.Content) == "" {
+			return fmt.Errorf("%s[%d].content is required", field, i)
+		}
+		if m.Role != "assistant" {
+			continue
+		}
+		g := strings.TrimSpace(m.Generator)
+		if g == "" {
+			return fmt.Errorf("%s[%d].generator is required", field, i)
+		}
+		if r := provenance.CheckTurn(provenance.Turn{Model: g, TrainingAllowed: true}); !r.OK {
+			return fmt.Errorf("%s[%d].generator: %s", field, i, r.Reason)
+		}
 	}
 	return nil
 }
