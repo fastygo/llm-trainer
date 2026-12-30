@@ -94,7 +94,7 @@ Import requires consent purpose `llm_training`, anonymization other than `none`,
 
 ## Bundle
 
-`trainer.bundles.create` writes a zip: `MANIFEST.json`, `recipe.json`, `harness.json`, dataset JSONL, eval suite, and weights when the artifact is on disk. Real GGUF Q8_0 conversion needs `LLAMA_CPP_DIR` (llama.cpp `convert_hf_to_gguf.py` + `llama-quantize`); otherwise the worker packages a GGUF-magic marker.
+`trainer.bundles.create` writes a zip: `MANIFEST.json`, `recipe.json`, `harness.json`, dataset JSONL, eval suite, and streamed weights. Missing weights fail the bundle. Real GGUF Q8_0 conversion needs `LLAMA_CPP_DIR` (`convert_hf_to_gguf.py` + `llama-quantize` in the root, `build/bin`, or `bin`); otherwise export fails closed instead of labelling F16 as Q8_0.
 
 ## Configuration
 
@@ -110,15 +110,21 @@ Import requires consent purpose `llm_training`, anonymization other than `none`,
 | `LLMTRAINER_AGENT_TOKEN` | empty | MCP agent token (RoleWrite, cannot approve/promote). |
 | `LLMTRAINER_JUDGE` | `stub` | Set `gigachat` plus `CLOUDRU_API_KEY` to use GigaChat-4-708B |
 | `CLOUDRU_API_KEY` | empty | Cloud.ru Foundation Models key (never committed) |
+| `CLOUDRU_BASE_URL` | Cloud.ru v1 | OpenAI-compatible Foundation Models URL |
+| `LANGFUSE_HOST` | empty | Langfuse public API origin |
+| `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` | empty | Langfuse Basic auth |
 | `LLMTRAINER_STUB` | unset | Worker: skip HF/TRL and write a GGUF marker file |
-| `LLAMA_CPP_DIR` | empty | Worker: real GGUF Q8_0 conversion |
+| `LLAMA_CPP_DIR` | empty | Worker: real GGUF Q8_0 conversion (fails closed if llama-quantize is missing) |
 
 ## Commands
 
 - `llm-trainer install` — create the data directory and the `trainer` dataset
 - `llm-trainer serve` — REST + MCP + console + panel
 - `llm-trainer import --file <jsonl> --dataset <id>` — validated JSONL import
+- `llm-trainer actions` / `llm-trainer action <mcp-name> --input '{}'` — CLI parity with MCP
 - `llm-trainer version`
+
+Client VPC: [docs/deploy-client.md](docs/deploy-client.md).
 
 ## Tests
 
@@ -137,7 +143,8 @@ bash scripts/check-core-pins.sh
 - `pkg/schema` — Entity v3 model
 - `pkg/trainer` — domain module (one file pair per slice: import, runs/lease, arena, bundle, preview)
 - `pkg/record` / `pkg/provenance` — JSONL types and the fail-closed generator filter
-- `pkg/judge` — eval judge interface, deterministic stub, GigaChat-4-708B client
+- `pkg/judge` — eval judge, stub, GigaChat-4-708B (five axes, RAG, calibration)
+- `pkg/langfuse` / `pkg/gpu` / `pkg/apiclient` — Langfuse adapter, GPU rental interface, CLI REST client
 - `worker/` — Python TRL worker
 - `web/` — console and panel overlay sources
 - `design/modules/trainer/` — manifest and Langfuse-like vocabulary

@@ -1,0 +1,7 @@
+.git
+data
+*.db
+worker/.venv
+cmd/llm-trainer/llm-trainer
+llm-trainer
+**/.DS_Store

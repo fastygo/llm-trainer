@@ -115,6 +115,9 @@
         <button data-view="items">Dataset items</button>
         <button data-view="experiments">Experiments</button>
         <button data-view="scores">Scores</button>
+        <button data-view="queues">Annotation queues</button>
+        <button data-view="scoreconfig">Score configs</button>
+        <button data-view="compare">Experiment comparison</button>
         <div class="group">Training</div>
         <button data-view="runs">Runs</button>
         <button data-view="preview">Training preview</button>
@@ -240,9 +243,89 @@
         items: async () => { const d = await list("dataset_items"); heading("Dataset items"); table(["recordId","type","datasetId","reviewStatus","split"], d.records, r => openDetail(r.data.recordId, r)); },
         experiments: async () => { const d = await list("experiments"); heading("Experiments"); table(["name","suiteId","status"], d.records, r => openDetail(r.data.name, r)); },
         scores: async () => { const d = await list("scores"); heading("Scores"); table(["experimentId","caseId","axis","value","judge"], d.records, r => openDetail("Score", r)); },
-        models: async () => { const d = await list("models"); heading("Model registry"); table(["name","baseModel","promoted","quant","runId"], d.records, r => openDetail(r.data.name, r)); },
+        models: async () => {
+          const d = await list("models");
+          heading("Model registry", "Promote after a passing arena. One promoted model per channel. Export GGUF Q8_0 then bundle.");
+          table(["name","baseModel","promoted","channel","quant","runId"], d.records, r => {
+            openDetail(r.data.name, r);
+            const row = h("div", { className: "row" });
+            const promote = h("button", { className: "btn", text: "Promote" });
+            const demote = h("button", { className: "btn secondary", text: "Rollback" });
+            const exp = h("button", { className: "btn secondary", text: "Export" });
+            const bun = h("button", { className: "btn secondary", text: "Bundle" });
+            promote.onclick = async function () { await action("trainer.models.promote", { modelId: r.id }); views.models(); };
+            demote.onclick = async function () { await action("trainer.models.rollback", { modelId: r.id }); views.models(); };
+            exp.onclick = async function () { await action("trainer.exports.create", { modelId: r.id }); views.exports(); };
+            bun.onclick = async function () { await action("trainer.bundles.create", { name: r.data.name || r.id, modelId: r.id }); views.bundles(); };
+            row.appendChild(promote); row.appendChild(demote); row.appendChild(exp); row.appendChild(bun);
+            detail.appendChild(row);
+          });
+        },
         exports: async () => { const d = await list("exports"); heading("Export (GGUF Q8_0)"); table(["modelId","format","status","path"], d.records, r => openDetail("Export", r)); },
         bundles: async () => { const d = await list("bundles"); heading("Bundle"); table(["name","modelId","status","path"], d.records, r => openDetail(r.data.name, r)); },
+        queues: async () => {
+          const suites = await list("eval_suites");
+          heading("Annotation queues", "Holdout cases that still need a human label.");
+          const recs = suites.records || [];
+          for (let i = 0; i < recs.length; i++) {
+            const suite = recs[i];
+            const q = await action("trainer.eval.reviewer_queue", { suiteId: suite.id });
+            el.appendChild(h("h3", { text: (suite.data && suite.data.name) || suite.id }));
+            const pending = q.pending || [];
+            if (!pending.length) {
+              el.appendChild(h("p", { className: "muted", text: "Queue is empty." }));
+              continue;
+            }
+            pending.forEach(function (item) {
+              const box = h("div", { className: "row" });
+              box.appendChild(h("span", { text: item.input || item.caseId }));
+              const val = h("input");
+              val.setAttribute("type", "number");
+              val.setAttribute("min", "0");
+              val.setAttribute("max", "1");
+              val.setAttribute("step", "0.05");
+              val.value = "0.8";
+              const save = h("button", { className: "btn", text: "Score" });
+              save.onclick = async function () {
+                await action("trainer.eval.human_score", { caseId: item.caseId, value: Number(val.value) });
+                views.queues();
+              };
+              box.appendChild(val);
+              box.appendChild(save);
+              el.appendChild(box);
+            });
+          }
+        },
+        scoreconfig: async () => {
+          const suites = await list("eval_suites");
+          heading("Score configs", "Axes and promote threshold per eval suite.");
+          table(["name","status"], suites.records, async function (r) {
+            const cfg = await action("trainer.eval.score_config", { suiteId: r.id });
+            openDetail(r.data.name || r.id, r);
+            detail.appendChild(h("pre", { text: fmt(cfg.config) }));
+          });
+        },
+        compare: async () => {
+          const d = await list("experiments");
+          heading("Experiment comparison", "Pick two experiments to compare mean scores.");
+          const recs = d.records || [];
+          const left = h("select", { id: "cmp-left" });
+          const right = h("select", { id: "cmp-right" });
+          recs.forEach(function (r) {
+            left.appendChild(h("option", { value: r.id, text: (r.data && r.data.name) || r.id }));
+            right.appendChild(h("option", { value: r.id, text: (r.data && r.data.name) || r.id }));
+          });
+          el.appendChild(left);
+          el.appendChild(right);
+          const go = h("button", { className: "btn", text: "Compare" });
+          const out = h("pre", { id: "cmp-out" });
+          go.onclick = async function () {
+            const r = await action("trainer.eval.compare", { leftId: left.value, rightId: right.value });
+            out.textContent = JSON.stringify(r, null, 2);
+          };
+          el.appendChild(go);
+          el.appendChild(out);
+        },
         runs: async () => {
           const d = await list("runs");
           heading("Runs", "A run starts as pending_approval. Approve spend before the worker can claim it.");

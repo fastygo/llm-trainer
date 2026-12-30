@@ -80,7 +80,8 @@ const entityModelJSON = `{
         {"name": "name", "type": "string", "required": true},
         {"name": "version", "type": "string"},
         {"name": "description", "type": "text"},
-        {"name": "status", "type": "enum", "options": [{"value": "draft"}, {"value": "active"}, {"value": "archived"}]}
+        {"name": "status", "type": "enum", "options": [{"value": "draft"}, {"value": "active"}, {"value": "archived"}]},
+        {"name": "scoreConfig", "type": "json"}
       ]
     },
     {
@@ -142,7 +143,8 @@ const entityModelJSON = `{
         {"name": "workerId", "type": "string"},
         {"name": "leaseToken", "type": "string"},
         {"name": "leaseUntil", "type": "datetime"},
-        {"name": "adapterPath", "type": "string"}
+        {"name": "adapterPath", "type": "string"},
+        {"name": "gpu", "type": "json"}
       ]
     },
     {

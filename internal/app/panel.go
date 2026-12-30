@@ -26,6 +26,11 @@ var trainerPanelActions = map[string]string{
 	"preview":             "trainer.preview",
 	"promote":             "trainer.models.promote",
 	"rollback":            "trainer.models.rollback",
+	"score-config":        "trainer.eval.score_config",
+	"eval-compare":        "trainer.eval.compare",
+	"langfuse-import":     "trainer.langfuse.import",
+	"gpu-quote":           "trainer.gpu.quote",
+	"gpu-start":           "trainer.gpu.start",
 	"bundle":              "trainer.bundles.create",
 }
 
