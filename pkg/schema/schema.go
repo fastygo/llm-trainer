@@ -18,7 +18,7 @@ func ParseAndValidate(raw json.RawMessage) (entity.Model, string, error) {
 // EntityModel returns the LLM Trainer Entity v3 schema.
 //
 // Vocabulary follows Langfuse (datasets, dataset items, experiments, scores) plus
-// training-only collections (runs, adapters, sweeps, models, exports, bundles).
+// training-only collections (runs, adapters, sweeps, review_batches, models, exports, bundles).
 func EntityModel() json.RawMessage {
 	return json.RawMessage(entityModelJSON)
 }
@@ -73,8 +73,32 @@ const entityModelJSON = `{
         {"name": "locale", "type": "string"},
         {"name": "productArea", "type": "enum", "options": [{"value": "yself"}, {"value": "yselfmade"}, {"value": "frameworks"}, {"value": "site_builder"}, {"value": "learning"}, {"value": "onboarding"}, {"value": "other"}]},
         {"name": "split", "type": "enum", "options": [{"value": "train"}, {"value": "validation"}, {"value": "test"}, {"value": "holdout_eval"}]},
-        {"name": "reviewStatus", "type": "enum", "options": [{"value": "pending"}, {"value": "approved"}, {"value": "rejected"}, {"value": "needs_edit"}]},
+        {"name": "reviewStatus", "type": "enum", "options": [{"value": "pending"}, {"value": "approved"}, {"value": "rejected"}, {"value": "needs_edit"}, {"value": "disputed"}, {"value": "needs_rework"}]},
+        {"name": "batchId", "type": "string"},
+        {"name": "sampled", "type": "boolean"},
+        {"name": "judgeScore", "type": "number"},
+        {"name": "judgeModel", "type": "string"},
+        {"name": "humanVerdict", "type": "string"},
         {"name": "payload", "type": "json"}
+      ]
+    },
+    {
+      "name": "review_batches",
+      "fields": [
+        {"name": "name", "type": "string", "required": true},
+        {"name": "datasetId", "type": "string"},
+        {"name": "status", "type": "enum", "options": [{"value": "pending_review"}, {"value": "accepted"}, {"value": "needs_rework"}]},
+        {"name": "itemIds", "type": "json"},
+        {"name": "sampledIds", "type": "json"},
+        {"name": "sampleRate", "type": "number"},
+        {"name": "sampleSeed", "type": "integer"},
+        {"name": "errorThreshold", "type": "number"},
+        {"name": "errorRate", "type": "number"},
+        {"name": "judgeModel", "type": "string"},
+        {"name": "passed", "type": "integer"},
+        {"name": "rejected", "type": "integer"},
+        {"name": "disputed", "type": "integer"},
+        {"name": "versionId", "type": "string"}
       ]
     },
     {

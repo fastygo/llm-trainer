@@ -19,6 +19,11 @@ func TestConsentAnonymizationReviewRequired(t *testing.T) {
 		t.Fatalf("valid gated record rejected: %v", err)
 	}
 
+	pending := base + `,"consent":{"purposes":["llm_training"]},"anonymization":{"status":"redacted"},"review":{"status":"pending","by":"auto","batchId":"b1","sampled":false,"judgeScore":0.9,"judgeModel":"stub"}}`
+	if _, err := record.ValidateJSON([]byte(pending)); err != nil {
+		t.Fatalf("pending review with batch fields must be valid: %v", err)
+	}
+
 	cases := []struct {
 		name string
 		json string
@@ -28,7 +33,7 @@ func TestConsentAnonymizationReviewRequired(t *testing.T) {
 		{"wrong purpose", base + `,"consent":{"purposes":["analytics"]},"anonymization":{"status":"redacted"},"review":{"status":"approved"}}`, "llm_training"},
 		{"anon none", base + `,"consent":{"purposes":["llm_training"]},"anonymization":{"status":"none"},"review":{"status":"approved"}}`, "none"},
 		{"no anon", base + `,"consent":{"purposes":["llm_training"]},"review":{"status":"approved"}}`, "anonymization"},
-		{"review pending", base + `,"consent":{"purposes":["llm_training"]},"anonymization":{"status":"redacted"},"review":{"status":"pending"}}`, "approved"},
+		{"review unknown", base + `,"consent":{"purposes":["llm_training"]},"anonymization":{"status":"redacted"},"review":{"status":"shipped"}}`, "enum"},
 	}
 	for _, tc := range cases {
 		rec, err := record.ParseLine([]byte(tc.json))

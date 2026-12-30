@@ -88,7 +88,7 @@ Base models: [docs/base-models.md](docs/base-models.md). Fine-tunes stay at or u
 
 Creating a run never queues work. The run is `pending_approval` with a cost/time estimate (planning figure, not a quote). Only `trainer.runs.approve` (owner-only) moves it to `queued`. An MCP agent can create a run and call `trainer.preview` but cannot approve its own run. Workers take an exclusive lease on claim and send `LLMTRAINER_WORKER_TOKEN` outside the lab.
 
-Import requires consent purpose `llm_training`, anonymization other than `none`, and review `approved`. Record ids are unique within a dataset. Import publishes an immutable dataset version; a run binds to that version. Only the train split is trained; an empty train set fails.
+Import requires consent purpose `llm_training` and anonymization other than `none`. `review.status` may be `pending` on ingest; dataset versions include only `approved` items from **accepted** batches (legacy approved lines with no `batchId` still version). Record ids are unique within a dataset. A run binds to that version. Only the train split is trained; an empty train set fails. Batch sampling review: [docs/review-batches.md](docs/review-batches.md).
 
 ## Eval arena
 

@@ -8,6 +8,12 @@ UI is the operator console and panel. Worker-only actions are CLI/REST/MCP only.
 | `trainer.validate` | yes | yes | yes | yes | no | no |
 | `trainer.import_jsonl` | yes | yes | yes | yes | no | no |
 | `trainer.datasets.publish` | yes | yes | yes | yes | no | no |
+| `trainer.batches.create` | yes | yes | yes | yes | no | no |
+| `trainer.batches.queue` | yes | yes | yes | yes | no | no |
+| `trainer.batches.review` | yes | yes | yes | yes | no | no |
+| `trainer.batches.accept` | yes | yes | yes | yes | yes | no |
+| `trainer.batches.return` | yes | yes | yes | yes | yes | no |
+| `trainer.batches.calibration` | yes | yes | yes | yes | no | no |
 | `trainer.datasets.mine_hard_negatives` | yes | yes | yes | yes | no | no |
 | `trainer.runs.create` | yes | yes | yes | yes | no | no |
 | `trainer.runs.approve` | yes | yes | yes | yes | yes | no |

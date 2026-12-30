@@ -19,6 +19,7 @@ const (
 	ColModels          = "models"
 	ColAdapters        = "adapters"
 	ColSweeps          = "sweeps"
+	ColReviewBatches   = "review_batches"
 	ColExports         = "exports"
 	ColBundles         = "bundles"
 )

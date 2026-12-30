@@ -93,9 +93,16 @@
       "additionalProperties": false,
       "required": ["status"],
       "properties": {
-        "status": { "type": "string", "const": "approved" },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected", "needs_rework", "disputed"]
+        },
         "by": { "type": "string" },
-        "at": { "type": "string" }
+        "at": { "type": "string" },
+        "batchId": { "type": "string" },
+        "sampled": { "type": "boolean" },
+        "judgeScore": { "type": "number", "minimum": 0, "maximum": 1 },
+        "judgeModel": { "type": "string" }
       }
     },
     "score": {

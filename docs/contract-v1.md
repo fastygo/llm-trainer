@@ -24,7 +24,7 @@ Closed objects use `additionalProperties: false`. Duplicate keys are rejected
 | --- | --- |
 | `consent.purposes` | array that **contains** `llm_training` |
 | `anonymization.status` | required, must **not** be `none` |
-| `review.status` | const `approved` |
+| `review.status` | `pending` \| `approved` \| `rejected` \| `needs_rework` \| `disputed`. Dataset versions include only **approved** items from **accepted** batches (legacy approved items with no `batchId` still version). |
 | `provenance.turns` | non-empty; each turn has `training_allowed: true` |
 | assistant `generator` | required on every assistant message, including DPO `chosen` and `rejected` |
 | `query.generator` | required on retrieval records (synthetic queries count as answers) |
@@ -67,7 +67,7 @@ Langfuse public names are reused as camelCase. Training-only extensions are
 | `provenance` | all | yes | Origin of every answer (`turns`) |
 | `consent` | all | yes | `purposes` must include `llm_training`; optional `ids`, `textVersion` |
 | `anonymization` | all | yes | `status` other than `none` (`redacted`, `hashed`, `not_applicable`, …) |
-| `review` | all | yes | `status: approved`; optional `by`, `at` |
+| `review` | all | yes | `status` enum; optional `by` (`auto`\|`reviewer`\|`user` or reviewer id), `at`, `batchId`, `sampled`, `judgeScore`, `judgeModel` |
 | `locale` | all | no | BCP 47, e.g. `en-US` |
 | `productArea` | all | no | Product slice |
 | `createdAt` | all | no | RFC 3339 timestamp |
