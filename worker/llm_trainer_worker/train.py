@@ -124,14 +124,19 @@ def run_training(
         from_adapter=from_adapter,
         cancel_event=cancel_event,
     )
-    convert_to_gguf_q8_0(merged, gguf_path)
     metrics.update({
         "stub": False,
-        "artifactPath": str(gguf_path),
         "adapterPath": str(adapter_dir),
-        "quant": "gguf_q8_0",
         "merged": True,
+        "artifactPath": str(merged),
+        "quant": "bf16",
     })
+    try:
+        convert_to_gguf_q8_0(merged, gguf_path)
+        metrics["artifactPath"] = str(gguf_path)
+        metrics["quant"] = "gguf_q8_0"
+    except RuntimeError as exc:
+        metrics["exportError"] = str(exc)
     return metrics
 
 

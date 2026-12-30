@@ -116,4 +116,10 @@ func TestAPIMCPParityImportAndApprove(t *testing.T) {
 	if !bytes.Contains(listRec.Body.Bytes(), []byte("trainer.preview")) {
 		t.Fatalf("tools/list missing trainer.preview: %s", listRec.Body.String())
 	}
+	if !bytes.Contains(listRec.Body.Bytes(), []byte("trainer.eval.human_score")) {
+		t.Fatalf("tools/list missing trainer.eval.human_score: %s", listRec.Body.String())
+	}
+	if !bytes.Contains(listRec.Body.Bytes(), []byte("trainer.models.rollback")) {
+		t.Fatalf("tools/list missing trainer.models.rollback: %s", listRec.Body.String())
+	}
 }

@@ -119,14 +119,20 @@ def main() -> None:
                 "split": split,
             },
         })
+    action("trainer.eval.human_score", {"caseId": "cpu-h", "value": 0.9, "explanation": "cpu-cycle holdout"})
+    action("trainer.eval.human_score", {"caseId": "cpu-u", "value": 0.9, "explanation": "cpu-cycle unseen"})
     arena = action("trainer.eval.arena", {"suiteId": suite_id, "modelId": model_id})
     assert arena.get("passed") is True, arena
     promoted = action("trainer.models.promote", {"modelId": model_id})
     assert (promoted.get("record") or {}).get("data", {}).get("promoted") is True, promoted
+    model = req("GET", f"/api/v1/datasets/{DS}/collections/models/records/{model_id}")
+    model_data = model.get("data") or model
+    artifact = str(model_data.get("artifactPath") or sft_data.get("artifactPath") or "")
+    export_status = "succeeded" if artifact else "failed"
     exported = action("trainer.exports.create", {
         "modelId": model_id,
-        "path": str(sft_data.get("artifactPath") or ""),
-        "status": "succeeded",
+        "path": artifact,
+        "status": export_status,
     })
     export_id = exported["record"]["id"]
     bundled = action("trainer.bundles.create", {

@@ -13,14 +13,17 @@ import (
 
 // ArenaSummary is stored on the experiment and copied onto the model at promote.
 type ArenaSummary struct {
-	Passed     bool               `json:"passed"`
-	Threshold  float64            `json:"threshold"`
-	Mean       float64            `json:"mean"`
-	Judge      string             `json:"judge"`
-	HoldoutN   int                `json:"holdoutN"`
-	UnseenN    int                `json:"unseenN"`
-	BySplit    map[string]float64 `json:"bySplit"`
-	Experiment string             `json:"experimentId,omitempty"`
+	Passed        bool               `json:"passed"`
+	Threshold     float64            `json:"threshold"`
+	Mean          float64            `json:"mean"`
+	Judge         string             `json:"judge"`
+	HoldoutN      int                `json:"holdoutN"`
+	UnseenN       int                `json:"unseenN"`
+	BySplit       map[string]float64 `json:"bySplit"`
+	Experiment    string             `json:"experimentId,omitempty"`
+	ReferenceLeak bool               `json:"referenceLeak"`
+	StubJudge     bool               `json:"stubJudge"`
+	Matrix        []map[string]any   `json:"matrix,omitempty"`
 }
 
 func (m *Module) handleEvalArena(ctx context.Context, req ports.ActionRequest) (any, error) {
@@ -44,18 +47,22 @@ func (m *Module) handleEvalArena(ctx context.Context, req ports.ActionRequest) (
 	if _, err := m.svc.GetRecord(ctx, req.Principal, req.DatasetID, ColEvalSuites, in.SuiteID); err != nil {
 		return nil, err
 	}
-	threshold := in.Threshold
-	if threshold <= 0 {
-		threshold = DefaultPromoteThreshold
+	threshold := DefaultPromoteThreshold
+	if in.ModelID != "" {
+		if model, err := m.svc.GetRecord(ctx, req.Principal, req.DatasetID, ColModels, in.ModelID); err == nil {
+			if v := recipePromoteThreshold(ctx, m, req.Principal, req.DatasetID, model); v > 0 {
+				threshold = v
+			}
+		}
+	}
+	if in.Threshold > 0 && domain.CanOn(req.Principal, req.DatasetID, CapApprove) {
+		threshold = in.Threshold
 	}
 	splits := in.Splits
 	if len(splits) == 0 {
 		splits = []string{SplitHoldoutEval, SplitUnseen}
 	}
-	page, err := m.svc.QueryRecords(ctx, req.Principal, req.DatasetID, ColEvalCases, domain.Query{
-		Filter: map[string]string{"suiteId": in.SuiteID},
-		Limit:  500,
-	})
+	cases, err := m.queryAll(ctx, req.Principal, req.DatasetID, ColEvalCases, map[string]string{"suiteId": in.SuiteID})
 	if err != nil {
 		return nil, err
 	}
@@ -85,42 +92,82 @@ func (m *Module) handleEvalArena(ctx context.Context, req ports.ActionRequest) (
 	if !createScores && in.Outputs == nil {
 		createScores = true
 	}
-	for _, cas := range page.Records {
+	gen := m.generator
+	if gen == nil {
+		gen = UniqueStubGenerator{}
+	}
+	referenceLeak := false
+	stubJudge := false
+	var matrix []map[string]any
+	for _, cas := range cases {
 		split := asString(cas.Data["split"])
 		if !wanted[split] {
 			continue
-		}
-		output := ""
-		if in.Outputs != nil {
-			output = in.Outputs[cas.ID]
-		} else {
-			output = asString(cas.Data["expected"])
 		}
 		axis := asString(cas.Data["axis"])
 		if axis == "" {
 			axis = judge.AxisClarity
 		}
-		var ctxDocs []string
-		if raw, ok := cas.Data["context"]; ok {
-			if arr, ok := raw.([]any); ok {
-				for _, v := range arr {
-					ctxDocs = append(ctxDocs, fmt.Sprint(v))
-				}
+		ctxDocs := contextDocs(cas.Data["context"])
+		expected := asString(cas.Data["expected"])
+		input := asString(cas.Data["input"])
+
+		human, ok, err := m.latestHumanScore(ctx, req.Principal, req.DatasetID, cas.ID)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			values = append(values, human.Value)
+			sumBySplit[split] += human.Value
+			nBySplit[split]++
+			matrix = append(matrix, map[string]any{
+				"caseId": cas.ID, "modelId": in.ModelID, "split": split,
+				"judge": judge.HumanName, "value": human.Value,
+			})
+			continue
+		}
+		if split == SplitHoldoutEval {
+			continue
+		}
+
+		output := ""
+		if in.Outputs != nil {
+			output = in.Outputs[cas.ID]
+		}
+		if output == "" {
+			mid := in.ModelID
+			if mid == "" {
+				mid = "unknown"
 			}
+			generated, gerr := gen.Generate(mid, input, ctxDocs)
+			if gerr != nil {
+				return nil, gerr
+			}
+			output = generated
+		}
+		if expected != "" && strings.EqualFold(strings.TrimSpace(output), strings.TrimSpace(expected)) {
+			referenceLeak = true
 		}
 		sc, err := m.judge.Score(ctx, judge.Request{
 			Axis:     axis,
-			Input:    asString(cas.Data["input"]),
-			Expected: asString(cas.Data["expected"]),
+			Input:    input,
+			Expected: expected,
 			Output:   output,
 			Context:  ctxDocs,
 		})
 		if err != nil {
 			return nil, err
 		}
+		if sc.Judge == judge.StubName {
+			stubJudge = true
+		}
 		values = append(values, sc.Value)
 		sumBySplit[split] += sc.Value
 		nBySplit[split]++
+		matrix = append(matrix, map[string]any{
+			"caseId": cas.ID, "modelId": in.ModelID, "split": split,
+			"output": output, "value": sc.Value, "judge": sc.Judge,
+		})
 		if createScores {
 			if _, err := m.svc.CreateRecord(ctx, req.Principal, req.DatasetID, ColScores, "", map[string]any{
 				"experimentId": exp.ID,
@@ -151,16 +198,23 @@ func (m *Module) handleEvalArena(ctx context.Context, req ports.ActionRequest) (
 	}
 	holdoutN := nBySplit[SplitHoldoutEval]
 	unseenN := nBySplit[SplitUnseen]
-	passed := mean >= threshold && holdoutN > 0 && unseenN > 0
+	passed := mean >= threshold && holdoutN > 0 && unseenN > 0 && !referenceLeak && !stubJudge
+	judgeName := m.judge.Name()
+	if !stubJudge && allHumanMatrix(matrix) {
+		judgeName = judge.HumanName
+	}
 	summary := ArenaSummary{
-		Passed:     passed,
-		Threshold:  threshold,
-		Mean:       mean,
-		Judge:      m.judge.Name(),
-		HoldoutN:   holdoutN,
-		UnseenN:    unseenN,
-		BySplit:    bySplit,
-		Experiment: exp.ID,
+		Passed:        passed,
+		Threshold:     threshold,
+		Mean:          mean,
+		Judge:         judgeName,
+		HoldoutN:      holdoutN,
+		UnseenN:       unseenN,
+		BySplit:       bySplit,
+		Experiment:    exp.ID,
+		ReferenceLeak: referenceLeak,
+		StubJudge:     stubJudge,
+		Matrix:        matrix,
 	}
 	status := "succeeded"
 	if !passed {
@@ -173,10 +227,14 @@ func (m *Module) handleEvalArena(ctx context.Context, req ports.ActionRequest) (
 		return nil, err
 	}
 	if in.ModelID != "" {
-		if model, err := m.svc.GetRecord(ctx, req.Principal, req.DatasetID, ColModels, in.ModelID); err == nil {
-			_, _ = m.svc.PatchRecord(ctx, req.Principal, req.DatasetID, ColModels, model.ID, map[string]any{
-				"evalSummary": summary,
-			}, model.Version)
+		model, err := m.svc.GetRecord(ctx, req.Principal, req.DatasetID, ColModels, in.ModelID)
+		if err != nil {
+			return nil, fmt.Errorf("save arena on model: %w", err)
+		}
+		if _, err := m.svc.PatchRecord(ctx, req.Principal, req.DatasetID, ColModels, model.ID, map[string]any{
+			"evalSummary": summary,
+		}, model.Version); err != nil {
+			return nil, err
 		}
 	}
 	return map[string]any{
@@ -214,6 +272,29 @@ func (m *Module) latestArenaPassed(ctx context.Context, p domain.Principal, data
 	return nil, nil
 }
 
+func (m *Module) latestHumanScore(ctx context.Context, p domain.Principal, datasetID, caseID string) (judge.Score, bool, error) {
+	page, err := m.svc.QueryRecords(ctx, p, datasetID, ColScores, domain.Query{
+		Filter: map[string]string{"caseId": caseID},
+		Limit:  100,
+	})
+	if err != nil {
+		return judge.Score{}, false, err
+	}
+	for i := len(page.Records) - 1; i >= 0; i-- {
+		rec := page.Records[i]
+		if asString(rec.Data["judge"]) != judge.HumanName {
+			continue
+		}
+		return judge.Score{
+			Axis:        asString(rec.Data["axis"]),
+			Value:       asFloat64(rec.Data["value"]),
+			Explanation: asString(rec.Data["explanation"]),
+			Judge:       judge.HumanName,
+		}, true, nil
+	}
+	return judge.Score{}, false, nil
+}
+
 func summaryFromAny(v any) *ArenaSummary {
 	if v == nil {
 		return nil
@@ -233,4 +314,45 @@ func summaryFromAny(v any) *ArenaSummary {
 		return nil
 	}
 	return &s
+}
+
+func contextDocs(raw any) []string {
+	arr, ok := raw.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]string, 0, len(arr))
+	for _, v := range arr {
+		out = append(out, fmt.Sprint(v))
+	}
+	return out
+}
+
+func allHumanMatrix(matrix []map[string]any) bool {
+	if len(matrix) == 0 {
+		return false
+	}
+	for _, row := range matrix {
+		if asString(row["judge"]) != judge.HumanName {
+			return false
+		}
+	}
+	return true
+}
+
+func recipePromoteThreshold(ctx context.Context, m *Module, p domain.Principal, datasetID string, model domain.Record) float64 {
+	runID := asString(model.Data["runId"])
+	if runID == "" {
+		return 0
+	}
+	run, err := m.svc.GetRecord(ctx, p, datasetID, ColRuns, runID)
+	if err != nil {
+		return 0
+	}
+	raw, _ := json.Marshal(run.Data["recipe"])
+	var r Recipe
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return 0
+	}
+	return r.PromoteThreshold
 }

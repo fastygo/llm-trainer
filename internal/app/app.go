@@ -164,6 +164,10 @@ func Open(ctx context.Context, ui fs.FS) (*Runtime, error) {
 		return nil, err
 	}
 	rt.Svc.RequireMounts()
+	if err := EnsureDefaultEvalSuite(ctx, rt.Svc); err != nil {
+		rt.Close()
+		return nil, fmt.Errorf("seed eval suite: %w", err)
+	}
 
 	rt.API = httpapi.NewHandler(rt.Svc, httpapi.Config{
 		BasePath:    "/api/v1",

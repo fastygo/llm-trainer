@@ -121,18 +121,13 @@ func TestRunApprovalStateMachine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !arena.(map[string]any)["passed"].(bool) {
-		t.Fatalf("stub arena should pass: %+v", arena)
+	if arena.(map[string]any)["passed"].(bool) {
+		t.Fatal("stub judge must not pass an arena for promote")
 	}
-	promoted, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.models.promote", mustJSON(t, map[string]any{
+	if _, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.models.promote", mustJSON(t, map[string]any{
 		"modelId": modelID,
-	}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	mrec := promoted.(map[string]any)["record"].(domain.Record)
-	if mrec.Data["promoted"] != true {
-		t.Fatalf("promoted: %v", mrec.Data["promoted"])
+	})); err == nil {
+		t.Fatal("stub judge must not promote")
 	}
 }
 

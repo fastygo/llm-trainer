@@ -126,6 +126,7 @@ const entityModelJSON = `{
         {"name": "datasetVersionId", "type": "string"},
         {"name": "datasetVersionHash", "type": "string"},
         {"name": "trainRecordIds", "type": "json"},
+        {"name": "evalSuiteId", "type": "string"},
         {"name": "recipe", "type": "json", "required": true},
         {"name": "status", "type": "enum", "required": true, "options": [{"value": "pending_approval"}, {"value": "queued"}, {"value": "running"}, {"value": "succeeded"}, {"value": "failed"}, {"value": "rejected"}, {"value": "cancelled"}]},
         {"name": "approvalState", "type": "enum", "required": true, "options": [{"value": "pending"}, {"value": "approved"}, {"value": "rejected"}]},
@@ -152,6 +153,9 @@ const entityModelJSON = `{
         {"name": "runId", "type": "string"},
         {"name": "datasetVersion", "type": "string"},
         {"name": "promoted", "type": "boolean"},
+        {"name": "channel", "type": "string"},
+        {"name": "promotedAt", "type": "datetime"},
+        {"name": "adapterPath", "type": "string"},
         {"name": "artifactPath", "type": "string"},
         {"name": "quant", "type": "enum", "options": [{"value": "bf16"}, {"value": "gguf_q8_0"}]},
         {"name": "evalSummary", "type": "json"}

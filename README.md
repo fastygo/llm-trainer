@@ -2,7 +2,7 @@
 
 Standalone full-cycle LLM training foundation: datasets → SFT → DPO → eval suite → promote → export GGUF Q8_0 → bundle (weights + datasets + eval suite + training recipe + agent harness).
 
-Built as a **domain module + starter binary** on [fastygo/server](https://github.com/fastygo/server) (Entity v3, sqlite/postgres, REST, MCP JSON-RPC 2.0, jobs) and [fastygo/core](https://github.com/fastygo/core) (admin panel). The wiring follows [fastygo/adminity](https://github.com/fastygo/adminity). LLM Trainer does not reimplement storage, REST, MCP, or the panel. See [docs/adr/ADR-0001-architecture-and-dependency-direction.md](docs/adr/ADR-0001-architecture-and-dependency-direction.md), [ADR-0002](docs/adr/ADR-0002-panel-slices-and-leases.md), [ADR-0003](docs/adr/ADR-0003-dataset-versioning.md), [ADR-0004](docs/adr/ADR-0004-owner-only-approval.md), and [ADR-0005](docs/adr/ADR-0005-auth-model.md).
+Built as a **domain module + starter binary** on [fastygo/server](https://github.com/fastygo/server) (Entity v3, sqlite/postgres, REST, MCP JSON-RPC 2.0, jobs) and [fastygo/core](https://github.com/fastygo/core) (admin panel). The wiring follows [fastygo/adminity](https://github.com/fastygo/adminity). LLM Trainer does not reimplement storage, REST, MCP, or the panel. See [docs/adr/ADR-0001-architecture-and-dependency-direction.md](docs/adr/ADR-0001-architecture-and-dependency-direction.md), [ADR-0002](docs/adr/ADR-0002-panel-slices-and-leases.md), [ADR-0003](docs/adr/ADR-0003-dataset-versioning.md), [ADR-0004](docs/adr/ADR-0004-owner-only-approval.md), [ADR-0005](docs/adr/ADR-0005-auth-model.md), and [ADR-0006](docs/adr/ADR-0006-eval-gates.md).
 
 It is meant to run in the owner's infrastructure and in a client's VPC. There is no outbound telemetry.
 

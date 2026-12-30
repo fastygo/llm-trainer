@@ -18,6 +18,7 @@ func (m *Module) handleRunCreate(ctx context.Context, req ports.ActionRequest) (
 		Type             string `json:"type"`
 		DatasetID        string `json:"datasetId"`
 		DatasetVersionID string `json:"datasetVersionId"`
+		EvalSuiteID      string `json:"evalSuiteId"`
 		Recipe           Recipe `json:"recipe"`
 	}
 	if err := json.Unmarshal(req.Input, &in); err != nil {
@@ -57,6 +58,22 @@ func (m *Module) handleRunCreate(ctx context.Context, req ports.ActionRequest) (
 	if strings.TrimSpace(base) == "" {
 		return nil, fmt.Errorf("%w: recipe.baseModel is required", domain.ErrValidation)
 	}
+	suiteID := strings.TrimSpace(in.EvalSuiteID)
+	if suiteID == "" {
+		suites, err := m.svc.QueryRecords(ctx, req.Principal, req.DatasetID, ColEvalSuites, domain.Query{
+			Filter: map[string]string{"status": "active"},
+			Limit:  1,
+		})
+		if err != nil {
+			return nil, err
+		}
+		if len(suites.Records) == 0 {
+			return nil, fmt.Errorf("%w: an active eval suite is required before creating a run", domain.ErrValidation)
+		}
+		suiteID = suites.Records[0].ID
+	} else if _, err := m.svc.GetRecord(ctx, req.Principal, req.DatasetID, ColEvalSuites, suiteID); err != nil {
+		return nil, fmt.Errorf("%w: unknown eval suite %q", domain.ErrNotFound, suiteID)
+	}
 	if in.Type == RunDPO && !recipe.Stub && strings.TrimSpace(recipe.FromRunID) == "" {
 		return nil, fmt.Errorf("%w: dpo runs require recipe.fromRunId (SFT adapter) unless stub is true", domain.ErrValidation)
 	}
@@ -73,6 +90,7 @@ func (m *Module) handleRunCreate(ctx context.Context, req ports.ActionRequest) (
 		"datasetVersionId":   ver.ID,
 		"datasetVersionHash": asString(ver.Data["hash"]),
 		"trainRecordIds":     trainIDsFromVersion(ver),
+		"evalSuiteId":        suiteID,
 		"recipe":             recipe,
 		"status":             StatusPendingApproval,
 		"approvalState":      ApprovalPending,
@@ -267,12 +285,15 @@ func (m *Module) handleRunReport(ctx context.Context, req ports.ActionRequest) (
 	}
 	if next == StatusSucceeded && in.OutputModelID == "" && in.ArtifactPath != "" {
 		model, merr := m.svc.CreateRecord(ctx, req.Principal, req.DatasetID, ColModels, "", map[string]any{
-			"name":         asString(rec.Data["name"]) + "-out",
-			"baseModel":    rec.Data["baseModel"],
-			"runId":        rec.ID,
-			"promoted":     false,
-			"artifactPath": in.ArtifactPath,
-			"quant":        defaultQuant(in.Quant),
+			"name":           asString(rec.Data["name"]) + "-out",
+			"baseModel":      rec.Data["baseModel"],
+			"runId":          rec.ID,
+			"datasetVersion": rec.Data["datasetVersionId"],
+			"adapterPath":    in.AdapterPath,
+			"channel":        "default",
+			"promoted":       false,
+			"artifactPath":   in.ArtifactPath,
+			"quant":          defaultQuant(in.Quant),
 		})
 		if merr != nil {
 			return nil, merr

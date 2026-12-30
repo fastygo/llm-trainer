@@ -35,11 +35,15 @@ PYTHONPATH=worker python3 -m llm_trainer_worker \
   --base-url http://127.0.0.1:8080 --dataset trainer --once --artifacts artifacts
 ```
 
-Optional GGUF Q8_0 (real conversion, not the marker file):
+Optional GGUF Q8_0 (real conversion). Without `llama-quantize` the worker keeps
+the merged checkpoint and does **not** label F16 or a marker as Q8_0:
 
 ```sh
-export LLAMA_CPP_DIR=/path/to/llama.cpp   # convert_hf_to_gguf.py + llama-quantize
+export LLAMA_CPP_DIR=/path/to/llama.cpp   # convert_hf_to_gguf.py + llama-quantize (also build/bin)
 ```
+
+Promote needs human labels on holdout (and unseen until GigaChat is connected).
+The CPU cycle script records those labels as the owner.
 
 ## Fixture
 

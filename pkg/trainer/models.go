@@ -27,11 +27,20 @@ func (m *Module) handleModelPromote(ctx context.Context, req ports.ActionRequest
 		if err != nil {
 			return nil, err
 		}
-		if summary == nil || !summary.Passed {
-			return nil, fmt.Errorf("%w: promote requires a passing eval.arena on holdout_eval and unseen (threshold %.2f)", domain.ErrValidation, DefaultPromoteThreshold)
+		if err := m.guardPromote(summary); err != nil {
+			return nil, err
+		}
+		channel := asString(rec.Data["channel"])
+		if channel == "" {
+			channel = "default"
+		}
+		if err := m.demoteChannel(ctx, req.Principal, req.DatasetID, channel, rec.ID); err != nil {
+			return nil, err
 		}
 		out, err := m.svc.PatchRecord(ctx, req.Principal, req.DatasetID, ColModels, rec.ID, map[string]any{
 			"promoted":    true,
+			"channel":     channel,
+			"promotedAt":  m.clock().Format("2006-01-02T15:04:05Z"),
 			"evalSummary": summary,
 		}, rec.Version)
 		if err != nil {
@@ -76,4 +85,57 @@ func (m *Module) handleExportCreate(ctx context.Context, req ports.ActionRequest
 		return nil, err
 	}
 	return map[string]any{"record": rec}, nil
+}
+
+func (m *Module) handleModelRollback(ctx context.Context, req ports.ActionRequest) (any, error) {
+	var in struct {
+		ModelID string `json:"modelId"`
+	}
+	if err := json.Unmarshal(req.Input, &in); err != nil || strings.TrimSpace(in.ModelID) == "" {
+		return nil, fmt.Errorf("%w: modelId is required", domain.ErrValidation)
+	}
+	return m.handleModelPromote(ctx, ports.ActionRequest{
+		Principal: req.Principal,
+		DatasetID: req.DatasetID,
+		Input:     req.Input,
+	})
+}
+
+func (m *Module) guardPromote(summary *ArenaSummary) error {
+	if summary == nil || !summary.Passed {
+		return fmt.Errorf("%w: promote requires a passing eval.arena on holdout_eval and unseen (threshold %.2f)", domain.ErrValidation, DefaultPromoteThreshold)
+	}
+	if summary.StubJudge || summary.Judge == "stub" {
+		return fmt.Errorf("%w: stub judge cannot promote a model", domain.ErrValidation)
+	}
+	if summary.ReferenceLeak {
+		return fmt.Errorf("%w: promote refused: arena scored reference answers", domain.ErrValidation)
+	}
+	return nil
+}
+
+func (m *Module) demoteChannel(ctx context.Context, p domain.Principal, datasetID, channel, keepID string) error {
+	page, err := m.svc.QueryRecords(ctx, p, datasetID, ColModels, domain.Query{
+		Filter: map[string]string{"promoted": "true"},
+		Limit:  100,
+	})
+	if err != nil {
+		return err
+	}
+	for _, rec := range page.Records {
+		if rec.ID == keepID {
+			continue
+		}
+		ch := asString(rec.Data["channel"])
+		if ch == "" {
+			ch = "default"
+		}
+		if ch != channel {
+			continue
+		}
+		if _, err := m.svc.PatchRecord(ctx, p, datasetID, ColModels, rec.ID, map[string]any{"promoted": false}, rec.Version); err != nil {
+			return err
+		}
+	}
+	return nil
 }
