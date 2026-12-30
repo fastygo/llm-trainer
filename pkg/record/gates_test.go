@@ -8,7 +8,7 @@ import (
 )
 
 func TestConsentAnonymizationReviewRequired(t *testing.T) {
-	base := `{"id":"g1","schema_version":"1.0","type":"sft","messages":[{"role":"user","content":"Q"},{"role":"assistant","content":"A","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]}`
+	base := `{"id":"g1","contract":"llm-trainer/v1","type":"sft","messages":[{"role":"user","content":"Q"},{"role":"assistant","content":"A","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]}`
 
 	ok := base + `,"consent":{"purposes":["llm_training"]},"anonymization":{"status":"redacted"},"review":{"status":"approved"}}`
 	rec, err := record.ParseLine([]byte(ok))
@@ -46,7 +46,7 @@ func TestConsentAnonymizationReviewRequired(t *testing.T) {
 }
 
 func TestChosenRejectedGeneratorRequiredAndAllowListed(t *testing.T) {
-	good := `{"id":"dpo1","schema_version":"1.0","type":"dpo","messages":[{"role":"user","content":"Q"}],"chosen":[{"role":"assistant","content":"yes","generator":"human_edit"}],"rejected":[{"role":"assistant","content":"no","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":0,"target":"chosen","model":"human_edit","provider":"local","license":"user-content","training_allowed":true},{"message_index":0,"target":"rejected","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]},"consent":{"purposes":["llm_training"]},"anonymization":{"status":"not_applicable"},"review":{"status":"approved"}}`
+	good := `{"id":"dpo1","contract":"llm-trainer/v1","type":"dpo","messages":[{"role":"user","content":"Q"}],"chosen":[{"role":"assistant","content":"yes","generator":"human_edit"}],"rejected":[{"role":"assistant","content":"no","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":0,"target":"chosen","model":"human_edit","provider":"local","license":"user-content","training_allowed":true},{"message_index":0,"target":"rejected","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]},"consent":{"purposes":["llm_training"]},"anonymization":{"status":"not_applicable"},"review":{"status":"approved"}}`
 	rec, err := record.ParseLine([]byte(good))
 	if err != nil {
 		t.Fatal(err)
@@ -55,7 +55,7 @@ func TestChosenRejectedGeneratorRequiredAndAllowListed(t *testing.T) {
 		t.Fatalf("valid dpo rejected: %v", err)
 	}
 
-	noGen := `{"id":"dpo2","schema_version":"1.0","type":"dpo","messages":[{"role":"user","content":"Q"}],"chosen":[{"role":"assistant","content":"yes"}],"rejected":[{"role":"assistant","content":"no","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":0,"target":"chosen","model":"human_edit","provider":"local","license":"user-content","training_allowed":true},{"message_index":0,"target":"rejected","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]},"consent":{"purposes":["llm_training"]},"anonymization":{"status":"redacted"},"review":{"status":"approved"}}`
+	noGen := `{"id":"dpo2","contract":"llm-trainer/v1","type":"dpo","messages":[{"role":"user","content":"Q"}],"chosen":[{"role":"assistant","content":"yes"}],"rejected":[{"role":"assistant","content":"no","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":0,"target":"chosen","model":"human_edit","provider":"local","license":"user-content","training_allowed":true},{"message_index":0,"target":"rejected","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]},"consent":{"purposes":["llm_training"]},"anonymization":{"status":"redacted"},"review":{"status":"approved"}}`
 	rec, err = record.ParseLine([]byte(noGen))
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +64,7 @@ func TestChosenRejectedGeneratorRequiredAndAllowListed(t *testing.T) {
 		t.Fatal("chosen without generator must be rejected")
 	}
 
-	frontierChosen := `{"id":"dpo3","schema_version":"1.0","type":"dpo","messages":[{"role":"user","content":"Q"}],"chosen":[{"role":"assistant","content":"yes","generator":"claude-3.5-sonnet"}],"rejected":[{"role":"assistant","content":"no","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":0,"target":"chosen","model":"human_edit","provider":"local","license":"user-content","training_allowed":true},{"message_index":0,"target":"rejected","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]},"consent":{"purposes":["llm_training"]},"anonymization":{"status":"redacted"},"review":{"status":"approved"}}`
+	frontierChosen := `{"id":"dpo3","contract":"llm-trainer/v1","type":"dpo","messages":[{"role":"user","content":"Q"}],"chosen":[{"role":"assistant","content":"yes","generator":"claude-3.5-sonnet"}],"rejected":[{"role":"assistant","content":"no","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":0,"target":"chosen","model":"human_edit","provider":"local","license":"user-content","training_allowed":true},{"message_index":0,"target":"rejected","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]},"consent":{"purposes":["llm_training"]},"anonymization":{"status":"redacted"},"review":{"status":"approved"}}`
 	rec, err = record.ParseLine([]byte(frontierChosen))
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +78,7 @@ func TestChosenRejectedGeneratorRequiredAndAllowListed(t *testing.T) {
 		t.Errorf("expected frontier reason, got %v", err)
 	}
 
-	unknown := `{"id":"dpo4","schema_version":"1.0","type":"dpo","messages":[{"role":"user","content":"Q"}],"chosen":[{"role":"assistant","content":"yes","generator":"mystery-lab-9"}],"rejected":[{"role":"assistant","content":"no","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":0,"target":"chosen","model":"human_edit","provider":"local","license":"user-content","training_allowed":true},{"message_index":0,"target":"rejected","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]},"consent":{"purposes":["llm_training"]},"anonymization":{"status":"redacted"},"review":{"status":"approved"}}`
+	unknown := `{"id":"dpo4","contract":"llm-trainer/v1","type":"dpo","messages":[{"role":"user","content":"Q"}],"chosen":[{"role":"assistant","content":"yes","generator":"mystery-lab-9"}],"rejected":[{"role":"assistant","content":"no","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":0,"target":"chosen","model":"human_edit","provider":"local","license":"user-content","training_allowed":true},{"message_index":0,"target":"rejected","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]},"consent":{"purposes":["llm_training"]},"anonymization":{"status":"redacted"},"review":{"status":"approved"}}`
 	rec, err = record.ParseLine([]byte(unknown))
 	if err != nil {
 		t.Fatal(err)
@@ -89,7 +89,7 @@ func TestChosenRejectedGeneratorRequiredAndAllowListed(t *testing.T) {
 }
 
 func TestAssistantMessageGeneratorRequired(t *testing.T) {
-	line := `{"id":"s1","schema_version":"1.0","type":"sft","messages":[{"role":"user","content":"Q"},{"role":"assistant","content":"A"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]},"consent":{"purposes":["llm_training"]},"anonymization":{"status":"redacted"},"review":{"status":"approved"}}`
+	line := `{"id":"s1","contract":"llm-trainer/v1","type":"sft","messages":[{"role":"user","content":"Q"},{"role":"assistant","content":"A"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]},"consent":{"purposes":["llm_training"]},"anonymization":{"status":"redacted"},"review":{"status":"approved"}}`
 	rec, err := record.ParseLine([]byte(line))
 	if err != nil {
 		t.Fatal(err)

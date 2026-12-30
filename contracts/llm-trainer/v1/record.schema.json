@@ -1,0 +1,333 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fastygo.dev/contracts/llm-trainer/v1/record.schema.json",
+  "title": "llm-trainer/v1 training record",
+  "description": "Single JSONL line. Langfuse public field names plus SFT/DPO extensions. Unknown properties in closed objects are rejected.",
+  "oneOf": [
+    { "$ref": "#/$defs/conversationRecord" },
+    { "$ref": "#/$defs/feedbackRecord" },
+    { "$ref": "#/$defs/sftRecord" },
+    { "$ref": "#/$defs/dpoRecord" }
+  ],
+  "$defs": {
+    "contract": {
+      "type": "string",
+      "const": "llm-trainer/v1"
+    },
+    "message": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "content"],
+      "properties": {
+        "role": { "type": "string", "enum": ["system", "user", "assistant"] },
+        "content": { "type": "string", "minLength": 1 },
+        "generator": { "type": "string", "minLength": 1 }
+      },
+      "if": {
+        "properties": { "role": { "const": "assistant" } },
+        "required": ["role"]
+      },
+      "then": { "required": ["generator"] }
+    },
+    "provenanceTurn": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model", "training_allowed"],
+      "properties": {
+        "message_index": { "type": "integer" },
+        "target": { "type": "string", "enum": ["messages", "chosen", "rejected"] },
+        "model": { "type": "string", "minLength": 1 },
+        "provider": { "type": "string" },
+        "license": { "type": "string" },
+        "training_allowed": { "const": true }
+      }
+    },
+    "consent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["purposes"],
+      "properties": {
+        "ids": { "type": "array", "items": { "type": "string" } },
+        "purposes": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" },
+          "contains": { "const": "llm_training" }
+        },
+        "textVersion": { "type": "string" }
+      }
+    },
+    "anonymization": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": {
+          "type": "string",
+          "minLength": 1,
+          "not": { "enum": ["none", "None", "NONE"] }
+        }
+      }
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": { "type": "string", "const": "approved" },
+        "by": { "type": "string" },
+        "at": { "type": "string" }
+      }
+    },
+    "score": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "value", "dataType", "source"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "value": { "type": ["number", "boolean", "string"] },
+        "stringValue": { "type": "string" },
+        "dataType": { "type": "string", "enum": ["NUMERIC", "CATEGORICAL", "BOOLEAN"] },
+        "source": { "type": "string", "enum": ["ANNOTATION", "API", "EVAL"] },
+        "comment": { "type": "string" },
+        "traceId": { "type": "string" },
+        "observationId": { "type": "string" },
+        "sessionId": { "type": "string" },
+        "configId": { "type": "string" }
+      }
+    },
+    "scoreConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "dataType"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "dataType": { "type": "string", "enum": ["NUMERIC", "CATEGORICAL", "BOOLEAN"] },
+        "minValue": { "type": "number" },
+        "maxValue": { "type": "number" },
+        "categories": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "input": true,
+        "output": true,
+        "model": { "type": "string" },
+        "type": { "type": "string" }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string" },
+        "batchId": { "type": "string" },
+        "region": { "type": "string" }
+      }
+    },
+    "signal": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string" },
+        "strength": { "type": "string" },
+        "reasons": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "baseProperties": {
+      "contract": { "$ref": "#/$defs/contract" },
+      "id": { "type": "string", "minLength": 1 },
+      "type": { "type": "string" },
+      "messages": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/message" } },
+      "input": true,
+      "expectedOutput": true,
+      "metadata": { "type": "object" },
+      "sourceTraceId": { "type": "string" },
+      "sourceObservationId": { "type": "string" },
+      "sessionId": { "type": "string" },
+      "observation": { "$ref": "#/$defs/observation" },
+      "scores": { "type": "array", "items": { "$ref": "#/$defs/score" } },
+      "scoreConfigs": { "type": "array", "items": { "$ref": "#/$defs/scoreConfig" } },
+      "context": { "type": "array" },
+      "signal": { "$ref": "#/$defs/signal" },
+      "source": { "$ref": "#/$defs/source" },
+      "provenance": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["turns"],
+        "properties": {
+          "turns": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/provenanceTurn" } }
+        }
+      },
+      "consent": { "$ref": "#/$defs/consent" },
+      "anonymization": { "$ref": "#/$defs/anonymization" },
+      "review": { "$ref": "#/$defs/review" },
+      "locale": { "type": "string" },
+      "productArea": { "type": "string" },
+      "createdAt": { "type": "string" },
+      "split": { "type": "string", "enum": ["train", "validation", "test", "holdout_eval", "unseen"] },
+      "datasetVersion": { "type": "string" }
+    },
+    "requiredCore": ["contract", "id", "type", "messages", "provenance", "consent", "anonymization", "review"],
+    "conversationRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "id", "type", "messages", "provenance", "consent", "anonymization", "review"],
+      "properties": {
+        "contract": { "$ref": "#/$defs/contract" },
+        "id": { "type": "string", "minLength": 1 },
+        "type": { "const": "conversation" },
+        "messages": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/message" } },
+        "input": true,
+        "expectedOutput": true,
+        "metadata": { "type": "object" },
+        "sourceTraceId": { "type": "string" },
+        "sourceObservationId": { "type": "string" },
+        "sessionId": { "type": "string" },
+        "observation": { "$ref": "#/$defs/observation" },
+        "scores": { "type": "array", "items": { "$ref": "#/$defs/score" } },
+        "scoreConfigs": { "type": "array", "items": { "$ref": "#/$defs/scoreConfig" } },
+        "context": { "type": "array" },
+        "signal": { "$ref": "#/$defs/signal" },
+        "source": { "$ref": "#/$defs/source" },
+        "provenance": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["turns"],
+          "properties": {
+            "turns": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/provenanceTurn" } }
+          }
+        },
+        "consent": { "$ref": "#/$defs/consent" },
+        "anonymization": { "$ref": "#/$defs/anonymization" },
+        "review": { "$ref": "#/$defs/review" },
+        "locale": { "type": "string" },
+        "productArea": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "split": { "type": "string", "enum": ["train", "validation", "test", "holdout_eval", "unseen"] },
+        "datasetVersion": { "type": "string" }
+      }
+    },
+    "feedbackRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "id", "type", "messages", "provenance", "consent", "anonymization", "review"],
+      "properties": {
+        "contract": { "$ref": "#/$defs/contract" },
+        "id": { "type": "string", "minLength": 1 },
+        "type": { "const": "feedback" },
+        "messages": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/message" } },
+        "input": true,
+        "expectedOutput": true,
+        "metadata": { "type": "object" },
+        "sourceTraceId": { "type": "string" },
+        "sourceObservationId": { "type": "string" },
+        "sessionId": { "type": "string" },
+        "observation": { "$ref": "#/$defs/observation" },
+        "scores": { "type": "array", "items": { "$ref": "#/$defs/score" } },
+        "scoreConfigs": { "type": "array", "items": { "$ref": "#/$defs/scoreConfig" } },
+        "context": { "type": "array" },
+        "signal": { "$ref": "#/$defs/signal" },
+        "source": { "$ref": "#/$defs/source" },
+        "provenance": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["turns"],
+          "properties": {
+            "turns": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/provenanceTurn" } }
+          }
+        },
+        "consent": { "$ref": "#/$defs/consent" },
+        "anonymization": { "$ref": "#/$defs/anonymization" },
+        "review": { "$ref": "#/$defs/review" },
+        "locale": { "type": "string" },
+        "productArea": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "split": { "type": "string", "enum": ["train", "validation", "test", "holdout_eval", "unseen"] },
+        "datasetVersion": { "type": "string" }
+      }
+    },
+    "sftRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "id", "type", "messages", "provenance", "consent", "anonymization", "review"],
+      "properties": {
+        "contract": { "$ref": "#/$defs/contract" },
+        "id": { "type": "string", "minLength": 1 },
+        "type": { "const": "sft" },
+        "messages": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/message" } },
+        "input": true,
+        "expectedOutput": true,
+        "metadata": { "type": "object" },
+        "sourceTraceId": { "type": "string" },
+        "sourceObservationId": { "type": "string" },
+        "sessionId": { "type": "string" },
+        "observation": { "$ref": "#/$defs/observation" },
+        "scores": { "type": "array", "items": { "$ref": "#/$defs/score" } },
+        "scoreConfigs": { "type": "array", "items": { "$ref": "#/$defs/scoreConfig" } },
+        "context": { "type": "array" },
+        "signal": { "$ref": "#/$defs/signal" },
+        "source": { "$ref": "#/$defs/source" },
+        "provenance": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["turns"],
+          "properties": {
+            "turns": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/provenanceTurn" } }
+          }
+        },
+        "consent": { "$ref": "#/$defs/consent" },
+        "anonymization": { "$ref": "#/$defs/anonymization" },
+        "review": { "$ref": "#/$defs/review" },
+        "locale": { "type": "string" },
+        "productArea": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "split": { "type": "string", "enum": ["train", "validation", "test", "holdout_eval", "unseen"] },
+        "datasetVersion": { "type": "string" }
+      }
+    },
+    "dpoRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "id", "type", "messages", "chosen", "rejected", "provenance", "consent", "anonymization", "review"],
+      "properties": {
+        "contract": { "$ref": "#/$defs/contract" },
+        "id": { "type": "string", "minLength": 1 },
+        "type": { "const": "dpo" },
+        "messages": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/message" } },
+        "chosen": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/message" } },
+        "rejected": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/message" } },
+        "input": true,
+        "expectedOutput": true,
+        "metadata": { "type": "object" },
+        "sourceTraceId": { "type": "string" },
+        "sourceObservationId": { "type": "string" },
+        "sessionId": { "type": "string" },
+        "observation": { "$ref": "#/$defs/observation" },
+        "scores": { "type": "array", "items": { "$ref": "#/$defs/score" } },
+        "scoreConfigs": { "type": "array", "items": { "$ref": "#/$defs/scoreConfig" } },
+        "context": { "type": "array" },
+        "signal": { "$ref": "#/$defs/signal" },
+        "source": { "$ref": "#/$defs/source" },
+        "provenance": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["turns"],
+          "properties": {
+            "turns": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/provenanceTurn" } }
+          }
+        },
+        "consent": { "$ref": "#/$defs/consent" },
+        "anonymization": { "$ref": "#/$defs/anonymization" },
+        "review": { "$ref": "#/$defs/review" },
+        "locale": { "type": "string" },
+        "productArea": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "split": { "type": "string", "enum": ["train", "validation", "test", "holdout_eval", "unseen"] },
+        "datasetVersion": { "type": "string" }
+      }
+    }
+  }
+}
