@@ -72,7 +72,7 @@ func TestBundlePacksZip(t *testing.T) {
 	for _, f := range zr.File {
 		names[f.Name] = true
 	}
-	for _, want := range []string{"MANIFEST.json", "recipe.json", "harness.json", "datasets/ds1.jsonl", "eval/suite.json", "eval/cases.jsonl", "weights/model.gguf"} {
+	for _, want := range []string{"MANIFEST.json", "recipe.json", "indexing_recipe.json", "harness.json", "datasets/ds1.jsonl", "eval/suite.json", "eval/cases.jsonl", "weights/model.gguf"} {
 		if !names[want] {
 			t.Errorf("zip missing %s (have %v)", want, names)
 		}

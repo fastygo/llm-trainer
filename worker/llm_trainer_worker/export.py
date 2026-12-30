@@ -1,4 +1,8 @@
-"""GGUF Q8_0 export. Real conversion uses llama.cpp; smoke/stub writes a marker file."""
+"""Model export: GGUF Q8_0 for causal LMs, ONNX for embeddings.
+
+GGUF is not supported for embedding models (sentence-transformers / BERT
+checkpoints). Serving embeddings uses ONNX (or the saved ST directory).
+"""
 
 from __future__ import annotations
 
@@ -48,4 +52,55 @@ def convert_to_gguf_q8_0(merged_dir: Path, out_path: Path, llama_cpp_dir: str | 
     subprocess.check_call(cmd)
     subprocess.check_call([str(quantize), str(f16_path), str(out_path), "Q8_0"])
     f16_path.unlink(missing_ok=True)
+    return out_path
+
+
+GGUF_EMBEDDING_UNSUPPORTED = (
+    "GGUF export is not supported for embedding models; use ONNX "
+    "(or the sentence-transformers directory) on the serving side."
+)
+
+
+def write_stub_onnx(path: Path, note: str = "llm-trainer stub onnx") -> Path:
+    """Write a tiny marker, not a loadable ONNX graph. Used by CPU stub tests."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"ONNX" + note.encode("utf-8"))
+    return path
+
+
+def export_embedding_onnx(adapter_dir: Path, out_path: Path) -> Path:
+    """Export a sentence-transformers model to ONNX. Fails closed if extras are missing."""
+    try:
+        from sentence_transformers import SentenceTransformer
+        import torch
+    except ImportError as exc:
+        raise RuntimeError(
+            "sentence-transformers/torch are not installed; pip install -r worker/requirements-train.txt"
+        ) from exc
+    model = SentenceTransformer(str(adapter_dir))
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        from sentence_transformers.backend import export_optimized_onnx_model
+
+        export_optimized_onnx_model(model, "O2", str(out_path.parent))
+        if out_path.exists() or (out_path.parent / "model.onnx").exists():
+            return out_path if out_path.exists() else out_path.parent / "model.onnx"
+    except Exception:  # noqa: BLE001 — fall through to torch.onnx
+        pass
+    dummy = model.tokenize(["ping"])
+    ids = dummy["input_ids"]
+    mask = dummy.get("attention_mask")
+    if not hasattr(ids, "to"):
+        ids = torch.tensor(ids)
+        mask = torch.tensor(mask) if mask is not None else None
+    args = (ids, mask) if mask is not None else (ids,)
+    torch.onnx.export(
+        model[0].auto_model,
+        args,
+        str(out_path),
+        input_names=["input_ids", "attention_mask"][: len(args)],
+        output_names=["last_hidden_state"],
+        dynamic_axes={"input_ids": {0: "batch", 1: "seq"}, "attention_mask": {0: "batch", 1: "seq"}},
+        opset_version=17,
+    )
     return out_path

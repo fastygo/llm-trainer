@@ -111,14 +111,19 @@ def run_training(
         adapter_dir.mkdir(parents=True, exist_ok=True)
         (adapter_dir / "stub.txt").write_text("stub adapter\n", encoding="utf-8")
         if run_type == "embedding":
+            from .export import GGUF_EMBEDDING_UNSUPPORTED, write_stub_onnx
+
+            onnx_path = write_stub_onnx(out_dir / "model.onnx", f"stub embedding {recipe.get('baseModel', '')}")
+            (adapter_dir / "GGUF_UNSUPPORTED.txt").write_text(GGUF_EMBEDDING_UNSUPPORTED + "\n", encoding="utf-8")
             return {
                 "loss": 0.0,
                 "steps": int(recipe.get("maxSteps") or 1),
                 "stub": True,
-                "artifactPath": str(adapter_dir),
+                "artifactPath": str(onnx_path),
                 "adapterPath": str(adapter_dir),
-                "quant": "bf16",
+                "quant": "onnx",
                 "method": "mnrl",
+                "gguf": GGUF_EMBEDDING_UNSUPPORTED,
             }
         write_stub_gguf(gguf_path, f"stub {run_type} {recipe.get('baseModel', '')}")
         return {

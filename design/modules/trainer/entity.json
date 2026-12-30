@@ -137,15 +137,16 @@
         { "name": "promotedAt", "type": "datetime" },
         { "name": "adapterPath", "type": "string" },
         { "name": "artifactPath", "type": "string" },
-        { "name": "quant", "type": "enum", "options": [{ "value": "bf16" }, { "value": "gguf_q8_0" }] },
-        { "name": "evalSummary", "type": "json" }
+        { "name": "quant", "type": "enum", "options": [{ "value": "bf16" }, { "value": "gguf_q8_0" }, { "value": "onnx" }] },
+        { "name": "evalSummary", "type": "json" },
+        { "name": "lastReindex", "type": "json" }
       ]
     },
     {
       "name": "exports",
       "fields": [
         { "name": "modelId", "type": "string", "required": true },
-        { "name": "format", "type": "enum", "required": true, "options": [{ "value": "gguf_q8_0" }] },
+        { "name": "format", "type": "enum", "required": true, "options": [{ "value": "gguf_q8_0" }, { "value": "onnx" }] },
         { "name": "path", "type": "string" },
         { "name": "status", "type": "enum", "required": true, "options": [{ "value": "pending" }, { "value": "running" }, { "value": "succeeded" }, { "value": "failed" }] },
         { "name": "sha256", "type": "string" }

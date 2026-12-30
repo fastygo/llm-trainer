@@ -63,12 +63,34 @@ func (m *Module) handleExportCreate(ctx context.Context, req ports.ActionRequest
 		Path    string `json:"path"`
 		SHA256  string `json:"sha256"`
 		Status  string `json:"status"`
+		Format  string `json:"format"`
 	}
 	if err := json.Unmarshal(req.Input, &in); err != nil || strings.TrimSpace(in.ModelID) == "" {
 		return nil, fmt.Errorf("%w: modelId is required", domain.ErrValidation)
 	}
-	if _, err := m.svc.GetRecord(ctx, req.Principal, req.DatasetID, ColModels, in.ModelID); err != nil {
+	model, err := m.svc.GetRecord(ctx, req.Principal, req.DatasetID, ColModels, in.ModelID)
+	if err != nil {
 		return nil, err
+	}
+	format := strings.ToLower(strings.TrimSpace(in.Format))
+	embedding := false
+	if runID := asString(model.Data["runId"]); runID != "" {
+		if run, rerr := m.svc.GetRecord(ctx, req.Principal, req.DatasetID, ColRuns, runID); rerr == nil {
+			embedding = asString(run.Data["type"]) == RunEmbedding
+		}
+	}
+	if format == "" {
+		if embedding {
+			format = "onnx"
+		} else {
+			format = "gguf_q8_0"
+		}
+	}
+	if embedding && format == "gguf_q8_0" {
+		return nil, fmt.Errorf("%w: GGUF export is not supported for embedding models; use format onnx", domain.ErrValidation)
+	}
+	if format != "onnx" && format != "gguf_q8_0" {
+		return nil, fmt.Errorf("%w: format must be onnx or gguf_q8_0", domain.ErrValidation)
 	}
 	st := in.Status
 	if st == "" {
@@ -76,7 +98,7 @@ func (m *Module) handleExportCreate(ctx context.Context, req ports.ActionRequest
 	}
 	rec, err := m.svc.CreateRecord(ctx, req.Principal, req.DatasetID, ColExports, "", map[string]any{
 		"modelId": in.ModelID,
-		"format":  "gguf_q8_0",
+		"format":  format,
 		"path":    in.Path,
 		"status":  st,
 		"sha256":  in.SHA256,

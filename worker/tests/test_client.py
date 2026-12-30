@@ -18,10 +18,12 @@ if str(ROOT) not in sys.path:
 
 from llm_trainer_worker.client import TrainerClient  # noqa: E402
 from llm_trainer_worker.export import (  # noqa: E402
+    GGUF_EMBEDDING_UNSUPPORTED,
     GGUF_MAGIC,
     convert_to_gguf_q8_0,
     find_llama_quantize,
     write_stub_gguf,
+    write_stub_onnx,
 )
 from llm_trainer_worker.embed import load_retrieval_rows  # noqa: E402
 from llm_trainer_worker.recipes import (  # noqa: E402
@@ -223,7 +225,8 @@ class WorkerTests(unittest.TestCase):
             metrics = run_training("embedding", {"stub": True, "maxSteps": 2, "baseModel": "x"}, jsonl, out)
             self.assertTrue(metrics["stub"])
             self.assertEqual(metrics["method"], "mnrl")
-            self.assertEqual(metrics["quant"], "bf16")
+            self.assertEqual(metrics["quant"], "onnx")
+            self.assertIn("GGUF", metrics["gguf"])
             self.assertTrue(Path(metrics["artifactPath"]).exists())
 
     def test_embedding_smoke_recipe(self) -> None:
@@ -248,6 +251,12 @@ class WorkerTests(unittest.TestCase):
             self.assertEqual(n, 1)
             line = json.loads(path.read_text(encoding="utf-8").splitlines()[0])
             self.assertEqual(line["id"], "d")
+
+    def test_write_stub_onnx_and_gguf_doc(self) -> None:
+        self.assertIn("not supported", GGUF_EMBEDDING_UNSUPPORTED.lower())
+        with tempfile.TemporaryDirectory() as tmp:
+            p = write_stub_onnx(Path(tmp) / "m.onnx")
+            self.assertTrue(p.read_bytes().startswith(b"ONNX"))
 
     def test_write_stub_gguf(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

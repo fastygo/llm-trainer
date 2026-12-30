@@ -155,7 +155,7 @@ func succeedEmbeddingModel(t *testing.T, svc *service.CoreService, admin domain.
 	}
 	reported, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.report", mustJSON(t, map[string]any{
 		"runId": rec.ID, "status": "succeeded", "workerId": worker, "leaseToken": token,
-		"artifactPath": art, "adapterPath": adapter, "quant": "bf16",
+		"artifactPath": art, "adapterPath": adapter, "quant": "onnx",
 	}))
 	if err != nil {
 		t.Fatal(err)

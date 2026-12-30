@@ -162,12 +162,23 @@ def train_embedding(
     from .train import _metrics_from_trainer
 
     metrics = _metrics_from_trainer(trainer, max_steps)
+    from .export import GGUF_EMBEDDING_UNSUPPORTED, export_embedding_onnx
+
+    (adapter_dir / "GGUF_UNSUPPORTED.txt").write_text(GGUF_EMBEDDING_UNSUPPORTED + "\n", encoding="utf-8")
+    onnx_path = out_dir / "model.onnx"
+    try:
+        onnx_path = export_embedding_onnx(adapter_dir, onnx_path)
+        metrics["artifactPath"] = str(onnx_path)
+        metrics["quant"] = "onnx"
+    except Exception as exc:  # noqa: BLE001 — adapter dir is still a valid artifact
+        metrics["artifactPath"] = str(adapter_dir)
+        metrics["quant"] = "bf16"
+        metrics["exportError"] = str(exc)
     metrics.update({
         "stub": False,
         "adapterPath": str(adapter_dir),
-        "artifactPath": str(adapter_dir),
-        "quant": "bf16",
         "method": "mnrl",
+        "gguf": GGUF_EMBEDDING_UNSUPPORTED,
     })
     if dims:
         metrics["matryoshkaDims"] = dims
