@@ -2,7 +2,7 @@
 
 Standalone full-cycle LLM training foundation: datasets → SFT → DPO → eval suite → promote → export GGUF Q8_0 → bundle (weights + datasets + eval suite + training recipe + agent harness).
 
-Built as a **domain module + starter binary** on [fastygo/server](https://github.com/fastygo/server) (Entity v3, sqlite/postgres, REST, MCP JSON-RPC 2.0, jobs) and [fastygo/core](https://github.com/fastygo/core) (admin panel). The wiring follows [fastygo/adminity](https://github.com/fastygo/adminity). LLM Trainer does not reimplement storage, REST, MCP, or the panel. See [docs/adr/ADR-0001-architecture-and-dependency-direction.md](docs/adr/ADR-0001-architecture-and-dependency-direction.md), [ADR-0002](docs/adr/ADR-0002-panel-slices-and-leases.md), [ADR-0003](docs/adr/ADR-0003-dataset-versioning.md), [ADR-0004](docs/adr/ADR-0004-owner-only-approval.md), [ADR-0005](docs/adr/ADR-0005-auth-model.md), and [ADR-0006](docs/adr/ADR-0006-eval-gates.md).
+Built as a **domain module + starter binary** on [fastygo/server](https://github.com/fastygo/server) (Entity v3, sqlite/postgres, REST, MCP JSON-RPC 2.0, jobs) and [fastygo/core](https://github.com/fastygo/core) (admin panel). The wiring follows [fastygo/adminity](https://github.com/fastygo/adminity). LLM Trainer does not reimplement storage, REST, MCP, or the panel. See [docs/adr/ADR-0001-architecture-and-dependency-direction.md](docs/adr/ADR-0001-architecture-and-dependency-direction.md), [ADR-0002](docs/adr/ADR-0002-panel-slices-and-leases.md), [ADR-0003](docs/adr/ADR-0003-dataset-versioning.md), [ADR-0004](docs/adr/ADR-0004-owner-only-approval.md), [ADR-0005](docs/adr/ADR-0005-auth-model.md), [ADR-0006](docs/adr/ADR-0006-eval-gates.md), and [ADR-0010](docs/adr/ADR-0010-base-model-catalog-and-roles.md).
 
 It is meant to run in the owner's infrastructure and in a client's VPC. There is no outbound telemetry.
 
@@ -78,9 +78,11 @@ POST that body to `/mcp`. `tools/list` includes every trainer action the UI can 
 
 Every assistant turn must carry a generator on the allow-list:
 
-`gigachat-4-708b`, `godudy-rag` / `godudy`, `human`, `deepseek`, `mistral`, `gpt-oss`, `qwen`.
+`gigachat-4-708b`, `godudy-rag` / `godudy`, `human`, `deepseek`, `mistral`, `gpt-oss`, `qwen`, `gemma`, `muse-glimmer`.
 
 Import **rejects** any record whose answer provenance is a frontier model (Claude, GPT/OpenAI APIs, Gemini, Grok), even if `training_allowed` is true. `testdata/forbidden.jsonl` is the fixture.
+
+Base models: [docs/base-models.md](docs/base-models.md). Fine-tunes stay at or under 8B total parameters (`train_base`). Medium models (Nemo 12B, Gemma 4 12B/26B-A4B/31B, Mistral Large 3) are generator/judge/example_synth only. `trainer.models.bases` is the catalog.
 
 ## Spend approval (hard rule)
 
@@ -142,7 +144,8 @@ bash scripts/check-core-pins.sh
 - `cmd/llm-trainer` — binary, embeds `dist/` (fastygo/core Svelte panel + console)
 - `internal/app` — store, seed, mount, HTTP host, panel plugins
 - `pkg/schema` — Entity v3 model
-- `pkg/trainer` — domain module (one file pair per slice: import, runs/lease, arena, bundle, preview)
+- `pkg/trainer` — domain module (one file pair per slice: import, runs/lease, arena, bundle, preview, bases)
+- `pkg/basemodel` — candidate base catalog, roles, 8B cap, denylist
 - `pkg/record` / `pkg/provenance` — JSONL types and the fail-closed generator filter
 - `pkg/judge` — eval judge, stub, GigaChat-4-708B (five axes, RAG, calibration)
 - `pkg/langfuse` / `pkg/gpu` / `pkg/apiclient` — Langfuse adapter, GPU rental interface, CLI REST client

@@ -56,6 +56,9 @@ func (m *Module) handleEvalScoreConfig(ctx context.Context, req ports.ActionRequ
 			cfg.Threshold = in.Config.Threshold
 		}
 		if in.Config.Judge != "" {
+			if err := gateJudgeName(in.Config.Judge); err != nil {
+				return nil, err
+			}
 			cfg.Judge = in.Config.Judge
 		}
 		out, err := m.svc.PatchRecord(ctx, req.Principal, req.DatasetID, ColEvalSuites, suite.ID, map[string]any{
@@ -92,8 +95,9 @@ func (m *Module) handleEvalCompare(ctx context.Context, req ports.ActionRequest)
 		delta = round2(rs.Mean - ls.Mean)
 	}
 	return map[string]any{
-		"left":  map[string]any{"id": left.ID, "name": left.Data["name"], "summary": ls},
-		"right": map[string]any{"id": right.ID, "name": right.Data["name"], "summary": rs},
-		"delta": delta,
+		"left":           map[string]any{"id": left.ID, "name": left.Data["name"], "summary": ls},
+		"right":          map[string]any{"id": right.ID, "name": right.Data["name"], "summary": rs},
+		"delta":          delta,
+		"candidateBases": candidateBasesPayload(),
 	}, nil
 }

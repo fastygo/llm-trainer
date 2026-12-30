@@ -36,7 +36,7 @@ is only enabled in explicit dev mode. Approve and promote are owner-only (`schem
 - English only in developer-facing surfaces (code, comments, commits, docs, tests, API, MCP tool names/descriptions/errors, CLI). Russian is allowed only in UI locale JSON under `**/locales/*.json`. `scripts/check-english.sh` fails on Cyrillic outside those files.
 - Never commit secrets, API keys, or `data/`.
 - No outbound telemetry.
-- Read `docs/adr/` (including ADR-0007 contract, ADR-0008 autonomous mode, ADR-0009 retrieval records) and `docs/slo.md` before changing architecture or adding a hot path.
+- Read `docs/adr/` (including ADR-0007 contract, ADR-0008 autonomous mode, ADR-0009 retrieval records, ADR-0010 base-model catalog) and `docs/slo.md` before changing architecture or adding a hot path.
 - DRY, KISS, SOLID. Prefer a vertical slice over a shared kitchen-sink helper. OOP only where it fits Go (small interfaces, no struct hierarchies).
 - TDD: tests first for new behavior. A failing test lands in the same change as the implementation.
 - Domain logic lives in `pkg/`. The starter in `internal/app` and `cmd/llm-trainer` only wires stores, mounts, REST/MCP, and the panel.
@@ -72,7 +72,8 @@ Import accepts only records with consent purpose `llm_training`, anonymization s
 - `pkg/trainer`: domain module, one file (or file pair + `_test.go`) per vertical slice.
 - `contracts/llm-trainer/v1/`: published JSON Schema (Draft 2020-12) and SHA256SUMS.
 - `pkg/record`: JSONL record types (`conversation`, `feedback`, `sft`, `dpo`, `retrieval`); validation loads the schema.
-- `docs/contract-v1.md`, `docs/producer-guide.md`, `docs/versioning.md`, `docs/parity-matrix.md`.
+- `docs/contract-v1.md`, `docs/producer-guide.md`, `docs/versioning.md`, `docs/parity-matrix.md`, `docs/base-models.md`.
+- `pkg/basemodel`: train_base / generator / judge / example_synth catalog and 8B cap.
 - `pkg/provenance`: allow-list and frontier-model filter.
 - `pkg/judge`: eval judge interface, deterministic stub, GigaChat-4-708B client (fake OpenAI server in tests).
 - `pkg/langfuse`: public API adapter (fake server in tests).

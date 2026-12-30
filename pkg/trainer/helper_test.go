@@ -129,7 +129,7 @@ func succeedEmbeddingStub(t *testing.T, svc *service.CoreService, admin domain.P
 func succeedEmbeddingModel(t *testing.T, svc *service.CoreService, admin domain.Principal, datasetID, name string, stub bool, extra map[string]any) (string, string) {
 	t.Helper()
 	ctx := context.Background()
-	recipe := map[string]any{"preset": "smoke", "method": "mnrl", "stub": stub, "baseModel": "base-open-embed"}
+	recipe := map[string]any{"preset": "smoke", "method": "mnrl", "stub": stub, "baseModel": "prajjwal1/bert-tiny"}
 	for k, v := range extra {
 		recipe[k] = v
 	}

@@ -52,4 +52,6 @@ adapter that emits `llm-trainer/v1` JSONL.
 - MCP agents may create runs and import JSONL; they cannot approve spend
   or skip holdout labels.
 - Config belongs on the run recipe (`generator`, `judge`), not in
-  adapters.
+  adapters. When the value is a model id (not `self` / `human` /
+  `gigachat` / `stub`), it must be a `pkg/basemodel` catalog entry with
+  the matching role (`generator` or `judge`). See ADR-0010.

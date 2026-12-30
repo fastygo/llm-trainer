@@ -36,11 +36,12 @@ func (m *Module) handlePreview(ctx context.Context, req ports.ActionRequest) (an
 		})
 	}
 	return map[string]any{
-		"kind":    "trainer-preview",
-		"title":   "Training preview",
-		"note":    "Estimates are planning figures, not quotes. Approve is the only path from pending_approval to queued.",
-		"screens": []string{"datasets", "dataset_items", "retrieval", "experiments", "embedding_eval", "scores", "runs", "preview", "models", "exports", "bundles"},
-		"runs":    runs,
+		"kind":           "trainer-preview",
+		"title":          "Training preview",
+		"note":           "Estimates are planning figures, not quotes. Approve is the only path from pending_approval to queued.",
+		"screens":        []string{"datasets", "dataset_items", "retrieval", "experiments", "embedding_eval", "scores", "runs", "preview", "models", "bases", "exports", "bundles"},
+		"runs":           runs,
+		"candidateBases": candidateBasesPayload(),
 	}, nil
 }
 

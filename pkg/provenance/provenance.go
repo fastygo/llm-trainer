@@ -19,6 +19,8 @@ var allowedTokens = []string{
 	"mistral",
 	"gpt-oss",
 	"qwen",
+	"gemma",
+	"muse-glimmer",
 }
 
 // Forbidden generators. Checked before the allow-list so a crafted name cannot sneak through.
@@ -85,7 +87,7 @@ func CheckTurn(t Turn) Result {
 		return Result{Reason: reason}
 	}
 	if !allowed(norm) {
-		return Result{Reason: fmt.Sprintf("generator %q is not on the allow-list (gigachat-4-708b, godudy-rag, human, deepseek, mistral, gpt-oss, qwen)", t.Model)}
+		return Result{Reason: fmt.Sprintf("generator %q is not on the allow-list (gigachat-4-708b, godudy-rag, human, deepseek, mistral, gpt-oss, qwen, gemma, muse-glimmer)", t.Model)}
 	}
 	return Result{OK: true}
 }

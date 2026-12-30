@@ -1,0 +1,14 @@
+{
+  "baseModel": "google/gemma-4-E2B-it",
+  "method": "lora",
+  "loraR": 16,
+  "loraAlpha": 32,
+  "epochs": 1,
+  "batchSize": 1,
+  "learningRate": 0.0002,
+  "maxSeqLen": 2048,
+  "precision": "bf16",
+  "device": "cuda",
+  "exportQuant": "gguf_q8_0",
+  "note": "LoRA on BF16, merge, GGUF Q8_0 (no Q4). 5.1B with embeddings. GPU required for training. Planning estimate, not a quote."
+}

@@ -13,6 +13,7 @@
   "nav.preview": "Предпросмотр обучения",
   "nav.ops": "Операции",
   "nav.models": "Реестр моделей",
+  "nav.bases": "Базовые модели",
   "nav.exports": "Экспорт",
   "nav.bundles": "Бандл",
   "action.approveSpend": "Подтвердить расход",

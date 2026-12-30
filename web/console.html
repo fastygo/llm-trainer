@@ -125,6 +125,7 @@
         <button data-view="preview">Training preview</button>
         <button data-view="ops">Operations</button>
         <button data-view="models">Model registry</button>
+        <button data-view="bases">Base models</button>
         <button data-view="exports">Export</button>
         <button data-view="bundles">Bundle</button>
       </nav>
@@ -285,6 +286,14 @@
           });
         },
         scores: async () => { const d = await list("scores"); heading("Scores"); table(["experimentId","caseId","axis","value","judge"], d.records, r => openDetail("Score", r)); },
+        bases: async () => {
+          const d = await action("trainer.models.bases", {});
+          heading("Base models", d.note || "train_base ≤8B; medium models are generator/judge/example_synth only.");
+          el.appendChild(h("p", { className: "muted", text: "Cap " + fmt(d.maxTrainableParamsB) + "B total params. " + fmt(d.defaultTrainableHint) }));
+          table(["id","hfRepo","license","paramsB","trainable","roles"], (d.models || []).map(function (m) {
+            return { id: m.id, data: m };
+          }), r => openDetail(r.data.id, r));
+        },
         models: async () => {
           const d = await list("models");
           heading("Model registry", "Promote after a passing arena (generation) or retrieval eval that beats the base embedding. Export GGUF Q8_0 for SFT/DPO, ONNX for embeddings, then bundle.");
@@ -349,7 +358,7 @@
         },
         compare: async () => {
           const d = await list("experiments");
-          heading("Experiment comparison", "Pick two experiments to compare mean scores.");
+          heading("Experiment comparison", "Pick two experiments to compare mean scores. Candidate generator bases (Nemo 12B, Gemma 4 12B/31B, …) come from trainer.models.bases.");
           const recs = d.records || [];
           const left = h("select", { id: "cmp-left" });
           const right = h("select", { id: "cmp-right" });
@@ -446,6 +455,7 @@
             "trainer.runs.approve",
             "trainer.runs.reject",
             "trainer.runs.cancel",
+            "trainer.models.bases",
             "trainer.models.promote",
             "trainer.models.reindex",
             "trainer.exports.create",
