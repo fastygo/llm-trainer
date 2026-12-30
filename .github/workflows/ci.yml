@@ -41,6 +41,8 @@ jobs:
         run: go vet ./...
       - name: go test
         run: go test ./... -count=1
+      - name: contract conformance
+        run: go test ./pkg/record -run 'TestConformance|TestContractSHA256SUMS' -count=1 -v
       - name: go build
         run: go build -o llm-trainer ./cmd/llm-trainer
       - name: worker unit tests
