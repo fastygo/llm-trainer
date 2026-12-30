@@ -34,7 +34,8 @@ See `docs/contract-v1.md` and `docs/adr/ADR-0009-retrieval-record-and-embedding.
    `model` with injected vectors). That publishes a new immutable dataset
    version.
 
-`testdata/retrieval.jsonl` is a four-line seed you can import and extend.
+`testdata/retrieval.jsonl` is a small seed (train + validation, near-duplicate
+query/positive pairs plus distractors) you can import and extend.
 
 ## Recommended base models
 
@@ -54,11 +55,14 @@ these production checkpoints.
 
 1. Import and publish a retrieval dataset version.
 2. `trainer.runs.create` with `type: embedding`, approve, let the worker train.
-3. Encode the held-out split with the **candidate** and the **base** checkpoint.
-4. `trainer.eval.retrieval` (in-memory cosine: recall@k, MRR@10, nDCG@10).
-5. Promote **only** if the candidate beats the base on MRR@10 (recipe
-   `promoteThreshold`, default delta 0.01) without regressing recall/nDCG.
-6. Export **ONNX** (GGUF is not supported for embeddings). Bundle includes
+3. `trainer.eval.retrieval` — the trainer encodes the held-out split with the
+   candidate adapter and the recipe base model (in-memory cosine: recall@k,
+   MRR@10, nDCG@10). Caller-supplied vectors are diagnostic only and cannot
+   promote. The delta comes from `recipe.promoteThreshold` (default 0.01),
+   never from the eval payload.
+4. Promote **only** if that trainer-computed eval beats the base on MRR@10
+   without regressing recall/nDCG. Stub embedding runs cannot promote.
+5. Export **ONNX** (GGUF is not supported for embeddings). Bundle includes
    `indexing_recipe.json`. Owner-approved `trainer.models.reindex` pushes
    pgvector (then Qdrant) — never from CI.
 

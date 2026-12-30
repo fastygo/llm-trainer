@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""CPU embedding smoke: train tiny BERT, cosine-eval vs base, promote, export, bundle."""
+"""CPU embedding smoke: train tiny BERT, trainer-encoded eval vs base, export, bundle.
+
+Promote runs only when the trainer-computed retrieval eval beats the base model.
+A miss refuses promote; export and bundle still run. No constructed arenas.
+"""
 
 from __future__ import annotations
 
@@ -8,6 +12,7 @@ import os
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -26,7 +31,7 @@ def req(method: str, path: str, payload: dict | None = None) -> dict:
     if data is not None:
         headers["Content-Type"] = "application/json"
     r = urllib.request.Request(url, data=data, method=method, headers=headers)
-    with urllib.request.urlopen(r, timeout=180) as resp:
+    with urllib.request.urlopen(r, timeout=300) as resp:
         raw = resp.read()
     return json.loads(raw.decode()) if raw else {}
 
@@ -65,30 +70,6 @@ def worker_once() -> None:
     )
 
 
-def encode_vectors(model_path: str, items: list[dict]) -> dict[str, list[float]]:
-    from sentence_transformers import SentenceTransformer
-
-    model = SentenceTransformer(model_path)
-    out: dict[str, list[float]] = {}
-    for rec in items:
-        data = rec.get("data") or rec
-        payload = data.get("payload") or data
-        rid = str(data.get("recordId") or payload.get("id") or rec.get("id") or "")
-        query = payload.get("query") or data.get("query") or {}
-        qtext = query.get("text") if isinstance(query, dict) else str(query or "")
-        if qtext and rid:
-            out[rid] = [float(x) for x in model.encode(qtext, normalize_embeddings=True).tolist()]
-        for key in ("positives", "hardNegatives"):
-            for i, p in enumerate(payload.get(key) or data.get(key) or []):
-                if not isinstance(p, dict):
-                    continue
-                text = str(p.get("text") or "")
-                pid = str(p.get("sourceId") or f"{rid}#{key[0]}{i}")
-                if text and pid not in out:
-                    out[pid] = [float(x) for x in model.encode(text, normalize_embeddings=True).tolist()]
-    return out
-
-
 def main() -> None:
     if not SMOKE_MODEL:
         raise SystemExit("LLMTRAINER_SMOKE_MODEL must point at the tiny BERT directory")
@@ -98,7 +79,13 @@ def main() -> None:
     created = action("trainer.runs.create", {
         "type": "embedding",
         "datasetId": TRAINING_DS,
-        "recipe": {"preset": "smoke", "maxSteps": 3, "baseModel": SMOKE_MODEL, "method": "mnrl"},
+        "recipe": {
+            "preset": "smoke",
+            "maxSteps": 24,
+            "learningRate": 2e-4,
+            "baseModel": SMOKE_MODEL,
+            "method": "mnrl",
+        },
     })
     run_id = created["record"]["id"]
     recipe = (created["record"].get("data") or {}).get("recipe") or {}
@@ -112,48 +99,32 @@ def main() -> None:
     metrics = data.get("metrics") or {}
     assert metrics.get("stub") in (False, None, 0), metrics
     assert "loss" in metrics, metrics
-    adapter = str(data.get("adapterPath") or metrics.get("adapterPath") or "")
-    assert adapter, data
 
-    items = req("GET", f"/api/v1/datasets/{DS}/collections/dataset_items/records").get("records") or []
-    items = [it for it in items if (it.get("data") or {}).get("datasetId") == TRAINING_DS]
-    cand = encode_vectors(adapter, items)
-    base = encode_vectors(SMOKE_MODEL, items)
     arena = action("trainer.eval.retrieval", {
         "datasetId": TRAINING_DS,
         "modelId": model_id,
-        "baseModelId": "tiny-bert-base",
         "split": "validation",
-        "threshold": 0,
-        "candidateVectors": cand,
-        "baseVectors": base,
     })
     summary = arena.get("summary") or {}
-    assert "mrrAt10" in summary or "MRR10" in summary or arena.get("metrics"), arena
-    if not arena.get("passed"):
-        # Tiny random BERT may not beat its own init after three steps.
-        # Record a second arena with known ranking so promote/export/bundle stay exercised.
-        print("real encoding did not beat base; writing constructed retrieval arena", json.dumps(summary))
-        arena = action("trainer.eval.retrieval", {
-            "datasetId": TRAINING_DS,
-            "modelId": model_id,
-            "baseModelId": "tiny-bert-base",
-            "split": "validation",
-            "threshold": 0.01,
-            "candidateVectors": {
-                "01RETVAL00000000000000004": [1.0, 0.0],
-                "doc-yself": [1.0, 0.0],
-                "doc-chat": [0.0, 1.0],
-            },
-            "baseVectors": {
-                "01RETVAL00000000000000004": [1.0, 0.0],
-                "doc-yself": [0.0, 1.0],
-                "doc-chat": [1.0, 0.0],
-            },
-        })
-    assert arena.get("passed") is True, arena
-    promoted = action("trainer.models.promote", {"modelId": model_id})
-    assert (promoted.get("record") or {}).get("data", {}).get("promoted") is True, promoted
+    assert not summary.get("callerVectors"), summary
+    assert not summary.get("callerThreshold"), summary
+    assert arena.get("diagnostic") in (False, None, 0), arena
+    assert "mrrAt10" in summary or arena.get("metrics"), arena
+
+    promoted = False
+    if arena.get("passed"):
+        out = action("trainer.models.promote", {"modelId": model_id})
+        assert (out.get("record") or {}).get("data", {}).get("promoted") is True, out
+        promoted = True
+    else:
+        try:
+            action("trainer.models.promote", {"modelId": model_id})
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (400, 409, 422):
+                raise
+        else:
+            raise SystemExit("promote must be rejected when retrieval eval does not beat base")
+        print("honest miss: candidate did not beat base; promote refused", json.dumps(summary))
 
     model = req("GET", f"/api/v1/datasets/{DS}/collections/models/records/{model_id}")
     model_data = model.get("data") or model
@@ -175,7 +146,8 @@ def main() -> None:
     bstatus = (bundled.get("record") or {}).get("data", {}).get("status")
     assert bstatus == "succeeded", bundled
     print("cpu embedding cycle ok", json.dumps({
-        "run": run_id, "model": model_id, "export": export_id, "passed": arena.get("passed"),
+        "run": run_id, "model": model_id, "export": export_id,
+        "passed": arena.get("passed"), "promoted": promoted,
     }))
 
 

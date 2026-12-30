@@ -46,7 +46,7 @@ func TestImportSampleAndForbiddenFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	rep = out.(trainer.ImportReport)
-	if rep.Accepted != 4 || rep.Rejected != 0 {
+	if rep.Accepted != 9 || rep.Rejected != 0 {
 		t.Fatalf("retrieval.jsonl: %+v", rep)
 	}
 

@@ -18,7 +18,7 @@ bash scripts/check-core-pins.sh          # package.json git SHA vs go.mod 12-cha
 bash scripts/check-english.sh
 bash scripts/smoke.sh                    # install, import, approve, stub worker
 bash scripts/cpu-cycle.sh                # real tiny-random Qwen2 SFT→DPO→eval→promote (needs worker/requirements-train.txt)
-bash scripts/cpu-embedding.sh            # tiny BERT retrieval→embedding run→eval→promote→export→bundle
+bash scripts/cpu-embedding.sh            # tiny BERT retrieval→embedding run→trainer-encoded eval (promote only if it beats base)→export→bundle
 python3 -m unittest discover -s worker/tests -v
 LLMTRAINER_ENV=dev LLMTRAINER_OFFLINE=1 ./llm-trainer serve
 ./llm-trainer validate testdata/sample.jsonl

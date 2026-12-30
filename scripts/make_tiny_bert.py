@@ -12,7 +12,11 @@ from transformers import BertConfig, BertModel, BertTokenizer
 def write_vocab(path: Path) -> list[str]:
     specials = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "[MASK]"]
     chars = [chr(c) for c in range(ord("a"), ord("z") + 1)] + [str(d) for d in range(10)]
-    extras = ["yself", "page", "chat", "godudy", "personal", "network", "weather"]
+    extras = [
+        "yself", "page", "chat", "godudy", "personal", "network", "weather",
+        "guide", "contacts", "invoice", "calendar", "shipping", "warehouse",
+        "forecast", "messenger", "ecosystem",
+    ]
     vocab = specials + chars + extras
     path.write_text("\n".join(vocab) + "\n", encoding="utf-8")
     return vocab

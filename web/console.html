@@ -276,7 +276,7 @@
             const s = (r.data && r.data.summary) || {};
             return s.kind === "retrieval" || (r.data && r.data.name && String(r.data.name).indexOf("retrieval") === 0);
           });
-          heading("Embedding eval", "In-memory cosine: recall@k, MRR@10, nDCG@10. Promote only if the candidate beats the base model.");
+          heading("Embedding eval", "Trainer-encoded in-memory cosine: recall@k, MRR@10, nDCG@10. Promote only if the candidate beats the base model. Caller vectors are diagnostic-only.");
           table(["name","status"], rows, r => {
             openDetail(r.data.name, r);
             const s = r.data.summary || {};
