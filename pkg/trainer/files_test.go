@@ -50,6 +50,15 @@ func TestImportSampleAndForbiddenFiles(t *testing.T) {
 	}
 }
 
+func TestLocaleFilesExist(t *testing.T) {
+	for _, rel := range []string{"web/locales/en.json", "web/locales/ru.json"} {
+		p := filepath.Join("..", "..", rel)
+		if _, err := os.Stat(p); err != nil {
+			t.Errorf("UI locale file missing: %s", rel)
+		}
+	}
+}
+
 func TestWebDoesNotAssignInnerHTML(t *testing.T) {
 	for _, rel := range []string{"web/console.html", "web/overlay.js"} {
 		p := filepath.Join("..", "..", rel)

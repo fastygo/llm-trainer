@@ -1,0 +1,19 @@
+{
+  "app.title": "LLM Trainer",
+  "nav.datasets": "Датасеты",
+  "nav.items": "Элементы датасета",
+  "nav.experiments": "Эксперименты",
+  "nav.scores": "Оценки",
+  "nav.queues": "Очереди разметки",
+  "nav.scoreconfig": "Конфиги оценок",
+  "nav.compare": "Сравнение экспериментов",
+  "nav.runs": "Запуски",
+  "nav.preview": "Предпросмотр обучения",
+  "nav.ops": "Операции",
+  "nav.models": "Реестр моделей",
+  "nav.exports": "Экспорт",
+  "nav.bundles": "Бандл",
+  "action.approveSpend": "Подтвердить расход",
+  "action.import": "Импорт",
+  "action.validate": "Проверить"
+}
