@@ -10,6 +10,15 @@ from .export import convert_to_gguf_q8_0, write_stub_gguf
 from .recipes import is_stub
 
 
+def peft_adapter_load_kwargs() -> dict[str, Any]:
+    """Reload a saved SFT adapter so DPO can keep training it.
+
+    PeftModel.from_pretrained defaults to inference mode (frozen LoRA). DPO then
+    fails with "element 0 of tensors does not require grad".
+    """
+    return {"is_trainable": True}
+
+
 def dump_items_jsonl(
     items: list[dict[str, Any]],
     path: Path,
@@ -159,8 +168,11 @@ def _train_hf(
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token or tok.unk_token
     model = AutoModelForCausalLM.from_pretrained(base, torch_dtype=dtype, trust_remote_code=True)
+    pos = int(getattr(model.config, "max_position_embeddings", 0) or 0)
+    tok.model_max_length = max(int(getattr(tok, "model_max_length", 0) or 0), max_seq * 2, pos, max_seq)
     if from_adapter and Path(from_adapter).exists():
-        model = PeftModel.from_pretrained(model, str(from_adapter))
+        model = PeftModel.from_pretrained(model, str(from_adapter), **peft_adapter_load_kwargs())
+        model.train()
     else:
         if run_type == "dpo" and recipe.get("fromRunId"):
             raise RuntimeError("dpo fromRunId adapter was not found at " + str(from_adapter or ""))
@@ -220,6 +232,7 @@ def _train_hf(
             bf16=dtype == torch.bfloat16,
             fp16=False,
             max_length=max_seq,
+            max_prompt_length=max(16, max_seq // 2),
             remove_unused_columns=False,
             **{k: v for k, v in eval_kwargs.items() if k != "save_strategy"},
         )
@@ -267,20 +280,25 @@ def _guess_targets(model: Any) -> list[str]:
 
 
 def _metrics_from_trainer(trainer: Any, max_steps: int) -> dict[str, Any]:
-    hist = list(getattr(getattr(trainer, "state", None), "log_history", None) or [])
-    loss = 0.0
+    """Report the trainer's real train_loss (not 0.0 from a summary row that only has step)."""
+    state = getattr(trainer, "state", None)
+    hist = list(getattr(state, "log_history", None) or [])
+    train_loss = None
+    step_loss = None
     eval_loss = None
-    steps = max_steps
-    for row in reversed(hist):
+    steps = int(getattr(state, "global_step", 0) or 0) or max_steps
+    for row in hist:
         if not isinstance(row, dict):
             continue
-        if eval_loss is None and "eval_loss" in row:
+        if "eval_loss" in row:
             eval_loss = float(row["eval_loss"])
-        if "loss" in row and loss == 0.0:
-            loss = float(row["loss"])
+        if "train_loss" in row:
+            train_loss = float(row["train_loss"])
+        if "loss" in row:
+            step_loss = float(row["loss"])
         if "step" in row:
             steps = int(row["step"])
-            break
+    loss = train_loss if train_loss is not None else (step_loss if step_loss is not None else 0.0)
     out: dict[str, Any] = {"loss": loss, "steps": steps}
     if eval_loss is not None:
         out["eval_loss"] = eval_loss

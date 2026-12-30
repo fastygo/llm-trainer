@@ -19,7 +19,13 @@ if str(ROOT) not in sys.path:
 from llm_trainer_worker.client import TrainerClient  # noqa: E402
 from llm_trainer_worker.export import GGUF_MAGIC, write_stub_gguf  # noqa: E402
 from llm_trainer_worker.recipes import SMOKE_RECIPE, is_stub, recipe_from_run  # noqa: E402
-from llm_trainer_worker.train import dump_items_jsonl, format_chat_prompt, run_training  # noqa: E402
+from llm_trainer_worker.train import (  # noqa: E402
+    dump_items_jsonl,
+    format_chat_prompt,
+    peft_adapter_load_kwargs,
+    run_training,
+    _metrics_from_trainer,
+)
 
 
 class FakeAPI(BaseHTTPRequestHandler):
@@ -87,6 +93,46 @@ class WorkerTests(unittest.TestCase):
         r = recipe_from_run(rec)
         self.assertEqual(r["device"], "cpu")
         self.assertTrue(r["stub"])
+
+    def test_metrics_prefer_train_loss_over_zero_from_summary_row(self) -> None:
+        class State:
+            log_history = [
+                {"loss": 5.4569, "epoch": 0.25, "step": 1},
+                {"loss": 5.4366, "epoch": 0.5, "step": 2},
+                {"loss": 5.4363, "epoch": 0.75, "step": 3},
+                {
+                    "train_runtime": 0.0155,
+                    "train_loss": 5.443295319875081,
+                    "epoch": 0.75,
+                    "step": 3,
+                },
+            ]
+            global_step = 3
+
+        class Trainer:
+            state = State()
+
+        metrics = _metrics_from_trainer(Trainer(), 3)
+        self.assertAlmostEqual(metrics["loss"], 5.443295319875081)
+        self.assertEqual(metrics["steps"], 3)
+
+    def test_metrics_fall_back_to_last_step_loss(self) -> None:
+        class State:
+            log_history = [
+                {"loss": 1.5, "step": 1},
+                {"loss": 1.1, "step": 2},
+            ]
+            global_step = 2
+
+        class Trainer:
+            state = State()
+
+        metrics = _metrics_from_trainer(Trainer(), 2)
+        self.assertAlmostEqual(metrics["loss"], 1.1)
+        self.assertEqual(metrics["steps"], 2)
+
+    def test_peft_adapter_reload_is_trainable(self) -> None:
+        self.assertTrue(peft_adapter_load_kwargs().get("is_trainable"))
 
     def test_smoke_base_model_env_overrides_hub_id(self) -> None:
         rec = {

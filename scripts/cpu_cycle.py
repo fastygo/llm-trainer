@@ -91,6 +91,7 @@ def main() -> None:
     metrics = sft_data.get("metrics") or {}
     assert metrics.get("stub") in (False, None, 0), metrics
     assert "loss" in metrics, metrics
+    assert float(metrics["loss"]) > 0, metrics
 
     dpo = action("trainer.runs.create", {
         "type": "dpo",

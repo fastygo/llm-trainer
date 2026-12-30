@@ -13,6 +13,9 @@ from tokenizers.pre_tokenizers import ByteLevel
 from tokenizers.processors import ByteLevel as ByteLevelProcessor
 from transformers import PreTrainedTokenizerFast, Qwen2Config, Qwen2ForCausalLM
 
+# Cover recipe maxSeqLen (64, tests overlay 128) plus DPO prompt+response and specials.
+TINY_MAX_POSITIONS = 256
+
 
 def bytes_to_unicode() -> dict[int, str]:
     """GPT-2 / Qwen byte encoder: every byte maps to a unicode token."""
@@ -45,7 +48,7 @@ def build_tokenizer() -> PreTrainedTokenizerFast:
         pad_token="<pad>",
         bos_token="<|endoftext|>",
         eos_token="<|endoftext|>",
-        model_max_length=128,
+        model_max_length=TINY_MAX_POSITIONS,
     )
 
 
@@ -64,7 +67,7 @@ def main() -> None:
         num_hidden_layers=2,
         num_attention_heads=4,
         num_key_value_heads=2,
-        max_position_embeddings=128,
+        max_position_embeddings=TINY_MAX_POSITIONS,
         rms_norm_eps=1e-6,
         hidden_act="silu",
         tie_word_embeddings=True,

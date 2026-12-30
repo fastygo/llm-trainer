@@ -14,6 +14,7 @@ Pinned in `testdata/recipes/smoke.json` and `trainer.SmokeRecipe()`:
 - Base: `hf-internal-testing/tiny-random-Qwen2ForCausalLM`
 - Device: CPU, precision FP32
 - Method: LoRA r=4, alpha=8, max_steps=3, seq_len=64
+- Local tiny checkpoint: 256 positions so DPO prompt+response fits; DPO reloads the SFT adapter with `is_trainable=True`
 - Cost estimate: $0
 
 ## Local run
