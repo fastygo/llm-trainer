@@ -320,7 +320,7 @@ func defaultHarness() map[string]any {
 		"rest":     "/api/v1",
 		"prompt":   "Use the model's chat template. Inject retrieved RAG context as a system turn labelled Context.",
 		"rag":      map[string]any{"required": true, "field": "context", "injection": "system"},
-		"tools":    []string{"trainer.runs.create", "trainer.preview", "trainer.runs.approve", "trainer.eval.arena", "trainer.eval.human_score", "trainer.models.promote", "trainer.bundles.create"},
+		"tools":    []string{"trainer.runs.create", "trainer.preview", "trainer.runs.approve", "trainer.adapters.eval", "trainer.adapters.merge", "trainer.adapters.continue", "trainer.eval.arena", "trainer.eval.human_score", "trainer.models.promote", "trainer.bundles.create"},
 		"note":     "Call REST or MCP; do not write the store from the harness.",
 	}
 }

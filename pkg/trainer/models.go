@@ -23,6 +23,9 @@ func (m *Module) handleModelPromote(ctx context.Context, req ports.ActionRequest
 		return nil, err
 	}
 	if !in.Demote {
+		if err := m.generationPromoteReady(ctx, req.Principal, req.DatasetID, rec); err != nil {
+			return nil, err
+		}
 		summary, err := m.latestArenaPassed(ctx, req.Principal, req.DatasetID, in.ModelID)
 		if err != nil {
 			return nil, err
@@ -84,6 +87,9 @@ func (m *Module) handleExportCreate(ctx context.Context, req ports.ActionRequest
 	}
 	if format != "onnx" && format != "gguf_q8_0" {
 		return nil, fmt.Errorf("%w: format must be gguf_q8_0 (primary) or onnx (optional/secondary embeddings)", domain.ErrValidation)
+	}
+	if !m.isEmbeddingModel(ctx, req.Principal, req.DatasetID, model) && !asBool(model.Data["merged"]) {
+		return nil, fmt.Errorf("%w: generation export requires a merged Q8_0 model (trainer.adapters.merge)", domain.ErrValidation)
 	}
 	if format == "gguf_q8_0" {
 		base, preset := asString(model.Data["baseModel"]), ""

@@ -46,6 +46,7 @@ type ArenaSummary struct {
 	Q8DeltaRecall   float64            `json:"q8DeltaRecall,omitempty"`
 	Q8DeltaNDCG     float64            `json:"q8DeltaNdcg,omitempty"`
 	Q8RegressionOK  bool               `json:"q8RegressionOk"`
+	EvalMode        string             `json:"evalMode,omitempty"`
 }
 
 func (m *Module) handleEvalArena(ctx context.Context, req ports.ActionRequest) (any, error) {
@@ -59,6 +60,7 @@ func (m *Module) handleEvalArena(ctx context.Context, req ports.ActionRequest) (
 		Splits       []string          `json:"splits"`
 		JudgeName    string            `json:"judge"`
 		CreateScores bool              `json:"createScores"`
+		EvalMode     string            `json:"evalMode"`
 	}
 	if err := json.Unmarshal(req.Input, &in); err != nil {
 		return nil, fmt.Errorf("%w: invalid eval.arena payload", domain.ErrValidation)
@@ -240,6 +242,7 @@ func (m *Module) handleEvalArena(ctx context.Context, req ports.ActionRequest) (
 		ReferenceLeak: referenceLeak,
 		StubJudge:     stubJudge,
 		Matrix:        matrix,
+		EvalMode:      in.EvalMode,
 	}
 	status := "succeeded"
 	if !passed {

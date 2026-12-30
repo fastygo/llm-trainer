@@ -10,6 +10,7 @@
   "nav.scoreconfig": "Score configs",
   "nav.compare": "Experiment comparison",
   "nav.runs": "Runs",
+  "nav.adapters": "Adapters",
   "nav.preview": "Training preview",
   "nav.ops": "Operations",
   "nav.models": "Model registry",

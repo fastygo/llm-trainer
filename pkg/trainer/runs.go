@@ -24,6 +24,9 @@ func (m *Module) handleRunCreate(ctx context.Context, req ports.ActionRequest) (
 	if err := json.Unmarshal(req.Input, &in); err != nil {
 		return nil, fmt.Errorf("%w: invalid runs.create payload", domain.ErrValidation)
 	}
+	if in.Type == RunMerge {
+		return nil, fmt.Errorf("%w: type merge is created by trainer.adapters.merge", domain.ErrValidation)
+	}
 	if in.Type != RunSFT && in.Type != RunDPO && in.Type != RunEmbedding {
 		return nil, fmt.Errorf("%w: type must be sft, dpo or embedding", domain.ErrValidation)
 	}
@@ -89,15 +92,24 @@ func (m *Module) handleRunCreate(ctx context.Context, req ports.ActionRequest) (
 	} else if _, err := m.svc.GetRecord(ctx, req.Principal, req.DatasetID, ColEvalSuites, suiteID); err != nil {
 		return nil, fmt.Errorf("%w: unknown eval suite %q", domain.ErrNotFound, suiteID)
 	}
-	if in.Type == RunDPO && !recipe.Stub && strings.TrimSpace(recipe.FromRunID) == "" {
-		return nil, fmt.Errorf("%w: dpo runs require recipe.fromRunId (SFT adapter) unless stub is true", domain.ErrValidation)
+	if strings.TrimSpace(recipe.FromAdapterID) != "" {
+		ad, aerr := m.svc.GetRecord(ctx, req.Principal, req.DatasetID, ColAdapters, recipe.FromAdapterID)
+		if aerr != nil {
+			return nil, fmt.Errorf("%w: unknown fromAdapterId %s", domain.ErrNotFound, recipe.FromAdapterID)
+		}
+		if strings.TrimSpace(recipe.FromRunID) == "" {
+			recipe.FromRunID = asString(ad.Data["fromRunId"])
+		}
+	}
+	if in.Type == RunDPO && !recipe.Stub && strings.TrimSpace(recipe.FromRunID) == "" && strings.TrimSpace(recipe.FromAdapterID) == "" {
+		return nil, fmt.Errorf("%w: dpo runs require recipe.fromRunId or recipe.fromAdapterId (SFT adapter) unless stub is true", domain.ErrValidation)
 	}
 	est := EstimateRecipe(recipe, trainCount)
 	name := in.Name
 	if name == "" {
 		name = in.Type + "-" + in.DatasetID
 	}
-	rec, err := m.svc.CreateRecord(ctx, req.Principal, req.DatasetID, ColRuns, "", map[string]any{
+	runData := map[string]any{
 		"name":               name,
 		"type":               in.Type,
 		"baseModel":          base,
@@ -111,7 +123,11 @@ func (m *Module) handleRunCreate(ctx context.Context, req ports.ActionRequest) (
 		"approvalState":      ApprovalPending,
 		"estimateCostUsd":    est.CostUSD,
 		"estimateSeconds":    est.Seconds,
-	})
+	}
+	if strings.TrimSpace(recipe.FromAdapterID) != "" {
+		runData["fromAdapterId"] = recipe.FromAdapterID
+	}
+	rec, err := m.svc.CreateRecord(ctx, req.Principal, req.DatasetID, ColRuns, "", runData)
 	if err != nil {
 		return nil, err
 	}
@@ -244,21 +260,23 @@ func (m *Module) handleRunClaim(ctx context.Context, req ports.ActionRequest) (a
 	return map[string]any{"record": nil, "claimed": false}, nil
 }
 
+type runReportInput struct {
+	RunID          string         `json:"runId"`
+	Status         string         `json:"status"`
+	Metrics        map[string]any `json:"metrics"`
+	Error          string         `json:"error"`
+	OutputModelID  string         `json:"outputModelId"`
+	ActualSeconds  int            `json:"actualSeconds"`
+	ArtifactPath   string         `json:"artifactPath"`
+	AdapterPath    string         `json:"adapterPath"`
+	Quant          string         `json:"quant"`
+	ArtifactSHA256 string         `json:"artifactSha256"`
+	WorkerID       string         `json:"workerId"`
+	LeaseToken     string         `json:"leaseToken"`
+}
+
 func (m *Module) handleRunReport(ctx context.Context, req ports.ActionRequest) (any, error) {
-	var in struct {
-		RunID         string         `json:"runId"`
-		Status        string         `json:"status"`
-		Metrics       map[string]any `json:"metrics"`
-		Error         string         `json:"error"`
-		OutputModelID string         `json:"outputModelId"`
-		ActualSeconds int            `json:"actualSeconds"`
-		ArtifactPath  string         `json:"artifactPath"`
-		AdapterPath     string         `json:"adapterPath"`
-		Quant           string         `json:"quant"`
-		ArtifactSHA256  string         `json:"artifactSha256"`
-		WorkerID        string         `json:"workerId"`
-		LeaseToken      string         `json:"leaseToken"`
-	}
+	var in runReportInput
 	if err := json.Unmarshal(req.Input, &in); err != nil || strings.TrimSpace(in.RunID) == "" {
 		return nil, fmt.Errorf("%w: runId is required", domain.ErrValidation)
 	}
@@ -299,27 +317,10 @@ func (m *Module) handleRunReport(ctx context.Context, req ports.ActionRequest) (
 	if in.AdapterPath != "" {
 		patch["adapterPath"] = in.AdapterPath
 	}
-	if next == StatusSucceeded && in.OutputModelID == "" && in.ArtifactPath != "" {
-		sum := strings.TrimSpace(in.ArtifactSHA256)
-		if sum == "" {
-			sum = hashArtifactFile(in.ArtifactPath)
+	if next == StatusSucceeded && in.OutputModelID == "" {
+		if err := m.registerTrainOutput(ctx, req, rec, in, patch); err != nil {
+			return nil, err
 		}
-		model, merr := m.svc.CreateRecord(ctx, req.Principal, req.DatasetID, ColModels, "", map[string]any{
-			"name":            asString(rec.Data["name"]) + "-out",
-			"baseModel":       rec.Data["baseModel"],
-			"runId":           rec.ID,
-			"datasetVersion":  rec.Data["datasetVersionId"],
-			"adapterPath":     in.AdapterPath,
-			"channel":         "default",
-			"promoted":        false,
-			"artifactPath":    in.ArtifactPath,
-			"quant":           defaultQuant(in.Quant),
-			"artifactSha256":  sum,
-		})
-		if merr != nil {
-			return nil, merr
-		}
-		patch["outputModelId"] = model.ID
 	}
 	out, err := m.svc.PatchRecord(ctx, req.Principal, req.DatasetID, ColRuns, rec.ID, patch, rec.Version)
 	if err != nil {

@@ -17,6 +17,7 @@ const (
 	ColScores          = "scores"
 	ColRuns            = "runs"
 	ColModels          = "models"
+	ColAdapters        = "adapters"
 	ColExports         = "exports"
 	ColBundles         = "bundles"
 )
@@ -46,6 +47,7 @@ const (
 	RunSFT       = "sft"
 	RunDPO       = "dpo"
 	RunEmbedding = "embedding"
+	RunMerge     = "merge"
 )
 
 const (
