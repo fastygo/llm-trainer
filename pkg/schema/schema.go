@@ -18,7 +18,7 @@ func ParseAndValidate(raw json.RawMessage) (entity.Model, string, error) {
 // EntityModel returns the LLM Trainer Entity v3 schema.
 //
 // Vocabulary follows Langfuse (datasets, dataset items, experiments, scores) plus
-// training-only collections (runs, models, exports, bundles).
+// training-only collections (runs, adapters, models, exports, bundles).
 func EntityModel() json.RawMessage {
 	return json.RawMessage(entityModelJSON)
 }
@@ -124,7 +124,7 @@ const entityModelJSON = `{
       "name": "runs",
       "fields": [
         {"name": "name", "type": "string"},
-        {"name": "type", "type": "enum", "required": true, "options": [{"value": "sft"}, {"value": "dpo"}, {"value": "embedding"}]},
+        {"name": "type", "type": "enum", "required": true, "options": [{"value": "sft"}, {"value": "dpo"}, {"value": "embedding"}, {"value": "merge"}]},
         {"name": "baseModel", "type": "string", "required": true},
         {"name": "datasetId", "type": "string", "required": true},
         {"name": "datasetVersionId", "type": "string"},
@@ -147,7 +147,29 @@ const entityModelJSON = `{
         {"name": "leaseToken", "type": "string"},
         {"name": "leaseUntil", "type": "datetime"},
         {"name": "adapterPath", "type": "string"},
+        {"name": "fromAdapterId", "type": "string"},
+        {"name": "outputAdapterId", "type": "string"},
         {"name": "gpu", "type": "json"}
+      ]
+    },
+    {
+      "name": "adapters",
+      "fields": [
+        {"name": "name", "type": "string", "required": true},
+        {"name": "version", "type": "integer", "required": true},
+        {"name": "baseModel", "type": "string"},
+        {"name": "fromRunId", "type": "string"},
+        {"name": "parentAdapterId", "type": "string"},
+        {"name": "modelId", "type": "string"},
+        {"name": "adapterPath", "type": "string"},
+        {"name": "evalSummary", "type": "json"},
+        {"name": "evalMode", "type": "string"},
+        {"name": "evalSuiteId", "type": "string"},
+        {"name": "status", "type": "enum", "options": [{"value": "ready"}, {"value": "eval_passed"}, {"value": "eval_failed"}, {"value": "merged"}]},
+        {"name": "merged", "type": "boolean"},
+        {"name": "mergedRunId", "type": "string"},
+        {"name": "datasetId", "type": "string"},
+        {"name": "recipe", "type": "json"}
       ]
     },
     {
@@ -158,6 +180,8 @@ const entityModelJSON = `{
         {"name": "runId", "type": "string"},
         {"name": "datasetVersion", "type": "string"},
         {"name": "promoted", "type": "boolean"},
+        {"name": "merged", "type": "boolean"},
+        {"name": "adapterId", "type": "string"},
         {"name": "channel", "type": "string"},
         {"name": "promotedAt", "type": "datetime"},
         {"name": "adapterPath", "type": "string"},

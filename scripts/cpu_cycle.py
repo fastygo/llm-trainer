@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end CPU cycle: import is already done; create SFT, DPO, eval, promote, export, bundle."""
+"""End-to-end CPU cycle: SFT adapter, eval, merge Q8_0, DPO continue, eval, merge, promote."""
 
 from __future__ import annotations
 
@@ -87,21 +87,14 @@ def main() -> None:
     sft_rec = wait_run(sft_id, "succeeded")
     sft_data = sft_rec.get("data") or sft_rec
     model_id = sft_data.get("outputModelId")
+    adapter_id = sft_data.get("outputAdapterId")
     assert model_id, sft_data
+    assert adapter_id, sft_data
     metrics = sft_data.get("metrics") or {}
     assert metrics.get("stub") in (False, None, 0), metrics
     assert "loss" in metrics, metrics
     assert float(metrics["loss"]) > 0, metrics
-
-    dpo = action("trainer.runs.create", {
-        "type": "dpo",
-        "datasetId": TRAINING_DS,
-        "recipe": smoke_recipe(fromRunId=sft_id),
-    })
-    dpo_id = dpo["record"]["id"]
-    action("trainer.runs.approve", {"runId": dpo_id})
-    worker_once()
-    wait_run(dpo_id, "succeeded")
+    assert metrics.get("merged") in (False, None, 0), metrics
 
     suite = req("POST", f"/api/v1/datasets/{DS}/collections/eval_suites/records", {
         "id": "cpu-cycle",
@@ -121,8 +114,30 @@ def main() -> None:
         })
     action("trainer.eval.human_score", {"caseId": "cpu-h", "value": 0.9, "explanation": "cpu-cycle holdout"})
     action("trainer.eval.human_score", {"caseId": "cpu-u", "value": 0.9, "explanation": "cpu-cycle unseen"})
-    arena = action("trainer.eval.arena", {"suiteId": suite_id, "modelId": model_id})
-    assert arena.get("passed") is True, arena
+
+    def eval_merge(aid: str) -> None:
+        ev = action("trainer.adapters.eval", {"adapterId": aid, "suiteId": suite_id})
+        assert ev.get("passed") is True, ev
+        merged = action("trainer.adapters.merge", {"adapterId": aid})
+        merge_run = merged.get("mergeRunId")
+        if merge_run:
+            worker_once()
+            wait_run(merge_run, "succeeded")
+
+    eval_merge(adapter_id)
+
+    cont = action("trainer.adapters.continue", {"adapterId": adapter_id, "type": "dpo"})
+    dpo_id = cont["record"]["id"]
+    action("trainer.runs.approve", {"runId": dpo_id})
+    worker_once()
+    dpo_rec = wait_run(dpo_id, "succeeded")
+    dpo_data = dpo_rec.get("data") or dpo_rec
+    dpo_adapter = dpo_data.get("outputAdapterId")
+    dpo_model = dpo_data.get("outputModelId")
+    assert dpo_adapter and dpo_model, dpo_data
+    eval_merge(dpo_adapter)
+    model_id = dpo_model
+
     promoted = action("trainer.models.promote", {"modelId": model_id})
     assert (promoted.get("record") or {}).get("data", {}).get("promoted") is True, promoted
     model = req("GET", f"/api/v1/datasets/{DS}/collections/models/records/{model_id}")

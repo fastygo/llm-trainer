@@ -25,6 +25,7 @@ type Recipe struct {
 	Generator             string   `json:"generator,omitempty"`
 	Judge                 string   `json:"judge,omitempty"`
 	FromRunID             string   `json:"fromRunId,omitempty"`
+	FromAdapterID         string   `json:"fromAdapterId,omitempty"`
 	PromoteThreshold      float64  `json:"promoteThreshold,omitempty"`
 	MatryoshkaDims        []int    `json:"matryoshkaDims,omitempty"`
 	QueryPrefix           string   `json:"queryPrefix,omitempty"`
@@ -212,6 +213,7 @@ func defaultRecipe(in Recipe) Recipe {
 		s := SmokeRecipe()
 		s.Stub = in.Stub
 		s.FromRunID = in.FromRunID
+		s.FromAdapterID = in.FromAdapterID
 		if in.BaseModel != "" {
 			s.BaseModel = in.BaseModel
 		}
@@ -273,6 +275,7 @@ func defaultEmbeddingRecipe(in Recipe) Recipe {
 		s := SmokeEmbeddingRecipe()
 		s.Stub = in.Stub
 		s.FromRunID = in.FromRunID
+		s.FromAdapterID = in.FromAdapterID
 		if in.BaseModel != "" {
 			s.BaseModel = in.BaseModel
 		}

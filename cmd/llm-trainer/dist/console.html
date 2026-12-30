@@ -122,6 +122,7 @@
         <button data-view="compare">Experiment comparison</button>
         <div class="group">Training</div>
         <button data-view="runs">Runs</button>
+        <button data-view="adapters">Adapters</button>
         <button data-view="preview">Training preview</button>
         <button data-view="ops">Operations</button>
         <button data-view="models">Model registry</button>
@@ -294,9 +295,25 @@
             return { id: m.id, data: m };
           }), r => openDetail(r.data.id, r));
         },
+        adapters: async () => {
+          const d = await list("adapters");
+          heading("Adapters", "Versioned LoRA adapters. Eval as base Q8_0 + LoRA, then owner merge to a serving GGUF. Continue creates a pending run from this version.");
+          table(["name","version","status","merged","parentAdapterId","fromRunId","modelId"], d.records, r => {
+            openDetail(r.data.name, r);
+            const row = h("div", { className: "row" });
+            const ev = h("button", { className: "btn", text: "Eval" });
+            const mg = h("button", { className: "btn", text: "Merge" });
+            const cont = h("button", { className: "btn secondary", text: "Continue" });
+            ev.onclick = async function () { await action("trainer.adapters.eval", { adapterId: r.id }); views.adapters(); };
+            mg.onclick = async function () { await action("trainer.adapters.merge", { adapterId: r.id }); views.adapters(); };
+            cont.onclick = async function () { await action("trainer.adapters.continue", { adapterId: r.id, type: "dpo" }); views.runs(); };
+            row.appendChild(ev); row.appendChild(mg); row.appendChild(cont);
+            detail.appendChild(row);
+          });
+        },
         models: async () => {
           const d = await list("models");
-          heading("Model registry", "Promote after a passing arena (generation) or retrieval eval that beats the base embedding. Export GGUF Q8_0 for SFT/DPO, ONNX for embeddings, then bundle.");
+          heading("Model registry", "Generation: eval adapter (base Q8_0 + LoRA), owner merge to Q8_0, then promote. Embeddings: retrieval eval that beats the base, then promote.");
           table(["name","baseModel","promoted","channel","quant","runId"], d.records, r => {
             openDetail(r.data.name, r);
             const row = h("div", { className: "row" });
@@ -459,6 +476,10 @@
             "trainer.recipes.validate",
             "trainer.recipes.presets",
             "trainer.models.promote",
+            "trainer.adapters.eval",
+            "trainer.adapters.compare",
+            "trainer.adapters.merge",
+            "trainer.adapters.continue",
             "trainer.models.reindex",
             "trainer.exports.create",
             "trainer.bundles.create",

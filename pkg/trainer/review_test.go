@@ -75,6 +75,7 @@ func TestHumanHoldoutPromotesAndRollback(t *testing.T) {
 	if !arena.(map[string]any)["passed"].(bool) {
 		t.Fatalf("human-labelled arena must pass: %+v", arena)
 	}
+	evalAndMergeAdapter(t, svc, admin, a, suite.ID)
 	promoted, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.models.promote", mustJSON(t, map[string]any{
 		"modelId": a,
 	}))
@@ -90,6 +91,7 @@ func TestHumanHoldoutPromotesAndRollback(t *testing.T) {
 	})); err != nil {
 		t.Fatal(err)
 	}
+	evalAndMergeAdapter(t, svc, admin, b, suite.ID)
 	if _, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.models.promote", mustJSON(t, map[string]any{
 		"modelId": b,
 	})); err != nil {

@@ -91,6 +91,53 @@ func claimWithLease(t *testing.T, svc *service.CoreService, admin domain.Princip
 	return rec, token
 }
 
+func seedPassingHoldout(t *testing.T, svc *service.CoreService, admin domain.Principal, suiteID string) {
+	t.Helper()
+	ctx := context.Background()
+	seedArenaCases(t, svc, admin, suiteID)
+	page, err := svc.QueryRecords(ctx, admin, testServerDataset, trainer.ColEvalCases, domain.Query{
+		Filter: map[string]string{"suiteId": suiteID},
+		Limit:  20,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cas := range page.Records {
+		if _, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.eval.human_score", mustJSON(t, map[string]any{
+			"caseId": cas.ID, "value": 0.9, "explanation": "pass",
+		})); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func evalAndMergeAdapter(t *testing.T, svc *service.CoreService, admin domain.Principal, modelID, suiteID string) {
+	t.Helper()
+	ctx := context.Background()
+	model, err := svc.GetRecord(ctx, admin, testServerDataset, trainer.ColModels, modelID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapterID, _ := model.Data["adapterId"].(string)
+	if adapterID == "" {
+		t.Fatal("missing adapterId")
+	}
+	eval, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.adapters.eval", mustJSON(t, map[string]any{
+		"adapterId": adapterID, "suiteId": suiteID,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if eval.(map[string]any)["passed"] != true {
+		t.Fatalf("adapter eval must pass: %+v", eval)
+	}
+	if _, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.adapters.merge", mustJSON(t, map[string]any{
+		"adapterId": adapterID,
+	})); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func succeedStubModel(t *testing.T, svc *service.CoreService, admin domain.Principal, datasetID, name string) string {
 	t.Helper()
 	ctx := context.Background()

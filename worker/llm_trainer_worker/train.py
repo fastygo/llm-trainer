@@ -167,6 +167,7 @@ def run_training(
             "loss": 0.0,
             "steps": int(recipe.get("maxSteps") or 1),
             "stub": True,
+            "merged": False,
             "artifactPath": str(gguf_path),
             "adapterPath": str(adapter_dir),
             "quant": "gguf_q8_0",
@@ -182,7 +183,7 @@ def run_training(
             cancel_event=cancel_event,
         )
 
-    merged, adapter_dir, metrics = _train_hf(
+    _, adapter_dir, metrics = _train_hf(
         run_type, recipe, jsonl_path, out_dir,
         val_jsonl_path=val_jsonl_path,
         from_adapter=from_adapter,
@@ -191,17 +192,8 @@ def run_training(
     metrics.update({
         "stub": False,
         "adapterPath": str(adapter_dir),
-        "merged": True,
-        "artifactPath": str(merged),
-        "quant": "bf16",
+        "merged": False,
     })
-    try:
-        convert_to_gguf_q8_0(merged, gguf_path)
-        metrics["artifactPath"] = str(gguf_path)
-        metrics["quant"] = "gguf_q8_0"
-        metrics["artifactSha256"] = sha256_file(gguf_path)
-    except RuntimeError as exc:
-        metrics["exportError"] = str(exc)
     return metrics
 
 
@@ -249,8 +241,8 @@ def _train_hf(
         model = PeftModel.from_pretrained(model, str(from_adapter), **peft_adapter_load_kwargs())
         model.train()
     else:
-        if run_type == "dpo" and recipe.get("fromRunId"):
-            raise RuntimeError("dpo fromRunId adapter was not found at " + str(from_adapter or ""))
+        if run_type == "dpo" and (recipe.get("fromRunId") or recipe.get("fromAdapterId")):
+            raise RuntimeError("dpo fromAdapterId/fromRunId adapter was not found at " + str(from_adapter or ""))
         lora = LoraConfig(
             r=int(recipe.get("loraR") or 4),
             lora_alpha=int(recipe.get("loraAlpha") or 8),
@@ -364,12 +356,58 @@ def _train_hf(
     trainer.train()
     model.save_pretrained(adapter_dir)
     persist_tokenizer(tok, adapter_dir, base, orig_max_len)
+    return adapter_dir, adapter_dir, _metrics_from_trainer(trainer, max_steps)
+
+
+def merge_lora_to_q8(
+    recipe: dict[str, Any],
+    from_adapter: Path,
+    out_dir: Path,
+    env_stub: str | None = None,
+) -> dict[str, Any]:
+    """Owner-approved merge: PEFT merge_and_unload then llama.cpp Q8_0 convert."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    gguf_path = out_dir / "model.gguf"
+    if is_stub(recipe, env_stub):
+        write_stub_gguf(gguf_path, f"stub merge {recipe.get('baseModel', '')}")
+        return {
+            "stub": True,
+            "merged": True,
+            "artifactPath": str(gguf_path),
+            "quant": "gguf_q8_0",
+            "artifactSha256": sha256_file(gguf_path),
+        }
+    try:
+        import torch
+        from peft import PeftModel
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+    except ImportError as exc:
+        raise RuntimeError(
+            "training extras are not installed; pip install -r worker/requirements-train.txt"
+        ) from exc
+    base = str(recipe.get("baseModel") or "")
+    device = str(recipe.get("device") or "cpu")
+    dtype = torch.float32 if device == "cpu" or recipe.get("precision") == "fp32" else torch.bfloat16
+    tok_src = str(from_adapter) if (from_adapter / "tokenizer_config.json").exists() else base
+    tok = AutoTokenizer.from_pretrained(tok_src, trust_remote_code=True)
+    orig_max_len = getattr(tok, "model_max_length", None)
+    model = AutoModelForCausalLM.from_pretrained(base, torch_dtype=dtype, trust_remote_code=True)
+    model = PeftModel.from_pretrained(model, str(from_adapter))
+    merged_model = model.merge_and_unload()
     merged_dir = out_dir / "merged"
     merged_dir.mkdir(parents=True, exist_ok=True)
-    merged_model = model.merge_and_unload() if isinstance(model, PeftModel) else model
     merged_model.save_pretrained(merged_dir)
+    persist_tokenizer(tok, merged_dir, str(from_adapter), orig_max_len)
     persist_tokenizer(tok, merged_dir, base, orig_max_len)
-    return merged_dir, adapter_dir, _metrics_from_trainer(trainer, max_steps)
+    convert_to_gguf_q8_0(merged_dir, gguf_path)
+    return {
+        "stub": False,
+        "merged": True,
+        "artifactPath": str(gguf_path),
+        "quant": "gguf_q8_0",
+        "artifactSha256": sha256_file(gguf_path),
+        "adapterPath": str(from_adapter),
+    }
 
 
 def persist_tokenizer(tok: Any, dest: Path, base: str, orig_max_len: Any = None) -> None:

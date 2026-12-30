@@ -16,6 +16,7 @@
     "generator": { "type": "string" },
     "judge": { "type": "string" },
     "fromRunId": { "type": "string" },
+    "fromAdapterId": { "type": "string" },
     "promoteThreshold": { "type": "number", "minimum": 0, "maximum": 1 },
     "q8RegressionThreshold": {
       "type": "number",

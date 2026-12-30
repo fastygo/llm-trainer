@@ -44,6 +44,7 @@ from llm_trainer_worker.recipes import (  # noqa: E402
 from llm_trainer_worker.train import (  # noqa: E402
     dump_items_jsonl,
     format_chat_prompt,
+    merge_lora_to_q8,
     persist_tokenizer,
     peft_adapter_load_kwargs,
     run_training,
@@ -180,6 +181,20 @@ class WorkerTests(unittest.TestCase):
             self.assertTrue(path.exists())
             self.assertTrue(path.read_bytes().startswith(GGUF_MAGIC))
             self.assertTrue(metrics["stub"])
+            self.assertFalse(metrics.get("merged"))
+            self.assertTrue(Path(metrics["adapterPath"]).exists())
+
+    def test_stub_merge_writes_gguf(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = Path(tmp) / "adapter"
+            adapter.mkdir()
+            out = Path(tmp) / "merge"
+            metrics = merge_lora_to_q8({"stub": True, "baseModel": "x"}, adapter, out)
+            path = Path(metrics["artifactPath"])
+            self.assertTrue(path.exists())
+            self.assertTrue(path.read_bytes().startswith(GGUF_MAGIC))
+            self.assertTrue(metrics["merged"])
+            self.assertEqual(metrics["quant"], "gguf_q8_0")
 
     def test_dump_filters_embedding_retrieval(self) -> None:
         items = [

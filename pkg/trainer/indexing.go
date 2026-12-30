@@ -39,17 +39,17 @@ func IndexingRecipeFromRun(model, run domain.Record) reindex.IndexingRecipe {
 		sum = hashArtifactFile(asString(model.Data["artifactPath"]))
 	}
 	return reindex.IndexingRecipe{
-		ModelID:          model.ID,
-		ModelVersion:     asString(model.Data["runId"]),
-		Dimension:        dim,
-		Normalize:        r.Normalize || r.Method == "mnrl",
-		Pooling:          pool,
-		ChunkSize:        chunk,
-		ChunkOverlap:     overlap,
-		QueryPrefix:      r.QueryPrefix,
-		PassagePrefix:    r.PassagePrefix,
-		ArtifactSHA256:   sum,
-		Quant:            quant,
+		ModelID:        model.ID,
+		ModelVersion:   asString(model.Data["runId"]),
+		Dimension:      dim,
+		Normalize:      r.Normalize || r.Method == "mnrl",
+		Pooling:        pool,
+		ChunkSize:      chunk,
+		ChunkOverlap:   overlap,
+		QueryPrefix:    r.QueryPrefix,
+		PassagePrefix:  r.PassagePrefix,
+		ArtifactSHA256: sum,
+		Quant:          quant,
 	}
 }
 
