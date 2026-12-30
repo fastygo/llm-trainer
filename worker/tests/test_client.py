@@ -23,7 +23,13 @@ from llm_trainer_worker.export import (  # noqa: E402
     find_llama_quantize,
     write_stub_gguf,
 )
-from llm_trainer_worker.recipes import SMOKE_RECIPE, is_stub, recipe_from_run  # noqa: E402
+from llm_trainer_worker.embed import load_retrieval_rows  # noqa: E402
+from llm_trainer_worker.recipes import (  # noqa: E402
+    SMOKE_EMBEDDING_RECIPE,
+    SMOKE_RECIPE,
+    is_stub,
+    recipe_from_run,
+)
 from llm_trainer_worker.train import (  # noqa: E402
     dump_items_jsonl,
     format_chat_prompt,
@@ -162,6 +168,74 @@ class WorkerTests(unittest.TestCase):
             self.assertTrue(path.exists())
             self.assertTrue(path.read_bytes().startswith(GGUF_MAGIC))
             self.assertTrue(metrics["stub"])
+
+    def test_dump_filters_embedding_retrieval(self) -> None:
+        items = [
+            {"data": {"type": "sft", "split": "train", "payload": {"id": "s", "type": "sft"}}},
+            {
+                "data": {
+                    "type": "retrieval",
+                    "split": "train",
+                    "payload": {
+                        "id": "r",
+                        "type": "retrieval",
+                        "query": {"text": "What is YSELF?", "generator": "human_edit"},
+                        "positives": [{"text": "A personal page."}],
+                        "hardNegatives": [{"text": "A chat app."}],
+                    },
+                }
+            },
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "x.jsonl"
+            n = dump_items_jsonl(items, path, "embedding")
+            self.assertEqual(n, 1)
+            line = json.loads(path.read_text(encoding="utf-8").splitlines()[0])
+            self.assertEqual(line["id"], "r")
+            self.assertEqual(line["type"], "retrieval")
+
+    def test_load_retrieval_rows_prefixes_and_hard_negatives(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ret.jsonl"
+            path.write_text(
+                json.dumps({
+                    "id": "r1",
+                    "type": "retrieval",
+                    "query": {"text": "Q", "generator": "human_edit"},
+                    "positives": [{"text": "P1"}, {"text": "P2"}],
+                    "hardNegatives": [{"text": "N1"}],
+                })
+                + "\n",
+                encoding="utf-8",
+            )
+            rows = load_retrieval_rows(path, {"queryPrefix": "query: ", "passagePrefix": "passage: "})
+            self.assertEqual(len(rows), 2)
+            self.assertEqual(rows[0]["anchor"], "query: Q")
+            self.assertEqual(rows[0]["positive"], "passage: P1")
+            self.assertEqual(rows[0]["negative_1"], "passage: N1")
+            self.assertEqual(rows[1]["positive"], "passage: P2")
+
+    def test_stub_embedding_train(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            jsonl = out / "train.jsonl"
+            jsonl.write_text("{}\n", encoding="utf-8")
+            metrics = run_training("embedding", {"stub": True, "maxSteps": 2, "baseModel": "x"}, jsonl, out)
+            self.assertTrue(metrics["stub"])
+            self.assertEqual(metrics["method"], "mnrl")
+            self.assertEqual(metrics["quant"], "bf16")
+            self.assertTrue(Path(metrics["artifactPath"]).exists())
+
+    def test_embedding_smoke_recipe(self) -> None:
+        self.assertEqual(SMOKE_EMBEDDING_RECIPE["device"], "cpu")
+        self.assertEqual(SMOKE_EMBEDDING_RECIPE["method"], "mnrl")
+        rec = {"data": {"type": "embedding", "recipe": {"preset": "smoke", "stub": True, "matryoshkaDims": [32, 64], "queryPrefix": "query: "}}}
+        r = recipe_from_run(rec)
+        self.assertEqual(r["method"], "mnrl")
+        self.assertTrue(r["stub"])
+        self.assertEqual(r["matryoshkaDims"], [32, 64])
+        self.assertEqual(r["queryPrefix"], "query: ")
+        self.assertTrue(r["normalize"])
 
     def test_dump_filters_dpo(self) -> None:
         items = [

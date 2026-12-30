@@ -77,7 +77,7 @@ Import accepts only records with consent purpose `llm_training`, anonymization s
 - `pkg/langfuse`: public API adapter (fake server in tests).
 - `pkg/gpu`: rental provider interface (fake provider in tests).
 - `pkg/apiclient`: thin REST client for CLI/MCP parity.
-- `worker/`: Python training worker (HF TRL LoRA, GGUF Q8_0 export, CPU smoke recipe).
+- `worker/`: Python training worker (HF TRL LoRA, sentence-transformers MNRL embeddings, GGUF Q8_0 export, CPU smoke recipe).
 - `web/`: overlay and console sources copied into `dist/` by `bun run build:ui`.
 - `design/modules/trainer/`: module manifest, entity mirror, navigation vocabulary.
 - `docs/adr/`, `docs/slo.md`: architecture and service objectives.

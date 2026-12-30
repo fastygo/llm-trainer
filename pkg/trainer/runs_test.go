@@ -190,6 +190,149 @@ func TestGPURunStaysPendingUntilApprove(t *testing.T) {
 	}
 }
 
+func TestEmbeddingRunApprovalAndPreviewMatch(t *testing.T) {
+	svc, _, admin := setup(t)
+	ctx := context.Background()
+	if _, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.import_jsonl", mustJSON(t, map[string]any{
+		"datasetId": "ret-ds", "createDataset": true, "jsonl": retrievalLine,
+	})); err != nil {
+		t.Fatal(err)
+	}
+	created, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.create", mustJSON(t, map[string]any{
+		"type":      "embedding",
+		"datasetId": "ret-ds",
+		"recipe": map[string]any{
+			"preset":         "smoke",
+			"stub":           true,
+			"maxSteps":       8,
+			"matryoshkaDims": []int{32, 64},
+			"queryPrefix":    "query: ",
+			"passagePrefix":  "passage: ",
+		},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrap := created.(map[string]any)
+	rec := wrap["record"].(domain.Record)
+	if rec.Data["type"] != trainer.RunEmbedding {
+		t.Fatalf("type: %v", rec.Data["type"])
+	}
+	if rec.Data["status"] != trainer.StatusPendingApproval {
+		t.Fatalf("embedding run must be pending_approval, got %v", rec.Data["status"])
+	}
+	est := wrap["estimate"].(trainer.Estimate)
+	if est.RequiresGPU || est.CostUSD != 0 {
+		t.Fatalf("CPU embedding smoke must be free: %+v", est)
+	}
+	raw, err := json.Marshal(rec.Data["recipe"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stored trainer.Recipe
+	if err := json.Unmarshal(raw, &stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored.Method != "mnrl" {
+		t.Fatalf("method: %s", stored.Method)
+	}
+	if stored.MaxSteps != 8 {
+		t.Fatalf("stored maxSteps 8, got %d", stored.MaxSteps)
+	}
+	if len(stored.MatryoshkaDims) != 2 || stored.MatryoshkaDims[0] != 32 {
+		t.Fatalf("matryoshkaDims: %v", stored.MatryoshkaDims)
+	}
+	if stored.QueryPrefix != "query: " || stored.PassagePrefix != "passage: " {
+		t.Fatalf("prefixes: %+v", stored)
+	}
+	if !stored.Normalize {
+		t.Fatal("embedding smoke must normalize")
+	}
+	preview, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.preview", mustJSON(t, map[string]any{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs, _ := preview.(map[string]any)["runs"].([]map[string]any)
+	if len(runs) != 1 {
+		t.Fatalf("pending embedding runs: %d", len(runs))
+	}
+	if runs[0]["estimateCostUsd"] != rec.Data["estimateCostUsd"] {
+		t.Fatalf("preview cost %v != stored %v", runs[0]["estimateCostUsd"], rec.Data["estimateCostUsd"])
+	}
+	if runs[0]["estimateSeconds"] != rec.Data["estimateSeconds"] {
+		t.Fatalf("preview seconds %v != stored %v", runs[0]["estimateSeconds"], rec.Data["estimateSeconds"])
+	}
+
+	if _, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.claim", mustJSON(t, map[string]any{
+		"runId": rec.ID,
+	})); err == nil {
+		t.Fatal("claim before approve must fail")
+	}
+	approved, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.approve", mustJSON(t, map[string]any{
+		"runId": rec.ID,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec = approved.(map[string]any)["record"].(domain.Record)
+	if rec.Data["status"] != trainer.StatusQueued {
+		t.Fatalf("after approve want queued, got %v", rec.Data["status"])
+	}
+	rec, token := claimWithLease(t, svc, admin, "worker-emb")
+	if rec.Data["status"] != trainer.StatusRunning {
+		t.Fatalf("claimed want running, got %v", rec.Data["status"])
+	}
+	reported, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.report", mustJSON(t, map[string]any{
+		"runId":         rec.ID,
+		"status":        "succeeded",
+		"metrics":       map[string]any{"loss": 0.42, "eval_loss": 0.5},
+		"artifactPath":  "artifacts/emb/adapter",
+		"actualSeconds": 3,
+		"workerId":      "worker-emb",
+		"leaseToken":    token,
+		"quant":         "bf16",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec = reported.(map[string]any)["record"].(domain.Record)
+	if rec.Data["status"] != trainer.StatusSucceeded {
+		t.Fatalf("report want succeeded, got %v", rec.Data["status"])
+	}
+	if rec.Data["outputModelId"] == nil || rec.Data["outputModelId"] == "" {
+		t.Fatal("succeeded embedding run should register an output model")
+	}
+}
+
+func TestEmbeddingRunRejectsUnknownTypeAndCancel(t *testing.T) {
+	svc, _, admin := setup(t)
+	ctx := context.Background()
+	if _, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.import_jsonl", mustJSON(t, map[string]any{
+		"datasetId": "ret-ds", "createDataset": true, "jsonl": retrievalLine,
+	})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.create", mustJSON(t, map[string]any{
+		"type": "retrieval", "datasetId": "ret-ds", "recipe": map[string]any{"preset": "smoke", "stub": true},
+	})); err == nil {
+		t.Fatal("record type retrieval is not a run type")
+	}
+	created, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.create", mustJSON(t, map[string]any{
+		"type": "embedding", "datasetId": "ret-ds", "recipe": map[string]any{"preset": "smoke", "stub": true},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := created.(map[string]any)["record"].(domain.Record).ID
+	cancelled, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.cancel", mustJSON(t, map[string]any{"runId": id}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cancelled.(map[string]any)["record"].(domain.Record).Data["status"] != trainer.StatusCancelled {
+		t.Fatal("want cancelled")
+	}
+}
+
 func TestManagedRunsRejectGenericCRUD(t *testing.T) {
 	svc, _, admin := setup(t)
 	ctx := context.Background()

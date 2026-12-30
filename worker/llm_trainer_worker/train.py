@@ -1,4 +1,4 @@
-"""SFT then DPO with HF TRL (LoRA on BF16 / FP32), or a deterministic stub trainer."""
+"""SFT/DPO with HF TRL (LoRA) and embedding MNRL with sentence-transformers, or a stub trainer."""
 
 from __future__ import annotations
 
@@ -41,6 +41,8 @@ def dump_items_jsonl(
             if allowed and rid not in allowed and split == "train":
                 continue
             if run_type == "dpo" and data.get("type") not in ("dpo",):
+                continue
+            if run_type == "embedding" and data.get("type") not in ("retrieval",):
                 continue
             f.write(json.dumps(payload, ensure_ascii=False) + "\n")
             n += 1
@@ -106,9 +108,19 @@ def run_training(
     if is_stub(recipe, env_stub):
         if cancel_event is not None and getattr(cancel_event, "is_set", lambda: False)():
             raise RuntimeError("run cancelled")
-        write_stub_gguf(gguf_path, f"stub {run_type} {recipe.get('baseModel', '')}")
         adapter_dir.mkdir(parents=True, exist_ok=True)
         (adapter_dir / "stub.txt").write_text("stub adapter\n", encoding="utf-8")
+        if run_type == "embedding":
+            return {
+                "loss": 0.0,
+                "steps": int(recipe.get("maxSteps") or 1),
+                "stub": True,
+                "artifactPath": str(adapter_dir),
+                "adapterPath": str(adapter_dir),
+                "quant": "bf16",
+                "method": "mnrl",
+            }
+        write_stub_gguf(gguf_path, f"stub {run_type} {recipe.get('baseModel', '')}")
         return {
             "loss": 0.0,
             "steps": int(recipe.get("maxSteps") or 1),
@@ -117,6 +129,15 @@ def run_training(
             "adapterPath": str(adapter_dir),
             "quant": "gguf_q8_0",
         }
+
+    if run_type == "embedding":
+        from .embed import train_embedding
+
+        return train_embedding(
+            recipe, jsonl_path, out_dir,
+            val_jsonl_path=val_jsonl_path,
+            cancel_event=cancel_event,
+        )
 
     merged, adapter_dir, metrics = _train_hf(
         run_type, recipe, jsonl_path, out_dir,
