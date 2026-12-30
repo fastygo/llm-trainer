@@ -25,7 +25,7 @@ SMOKE_RECIPE: dict[str, Any] = {
     "assistantOnlyLoss": True,
 }
 
-SMOKE_EMBEDDING_BASE_MODEL = "prajjwal1/bert-tiny"
+SMOKE_EMBEDDING_BASE_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 
 SMOKE_EMBEDDING_RECIPE: dict[str, Any] = {
     "preset": "smoke",

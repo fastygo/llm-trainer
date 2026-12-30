@@ -1,11 +1,24 @@
-"""Assistant-only SFT loss: mask prompt tokens so the loss is on the reply."""
+"""Assistant-only SFT loss: mask prompt tokens so the loss is on the reply.
+
+TRL 0.13 (pinned in worker/requirements-train.txt) has no SFTConfig
+completion_only_loss. We tokenize ourselves and set labels=-100 on the prompt.
+"""
 
 from __future__ import annotations
 
+import inspect
 from typing import Any
 
 
 MASK_ID = -100
+
+
+def filter_ctor_kwargs(init: Any, kwargs: dict[str, Any]) -> dict[str, Any]:
+    """Keep kwargs the constructor accepts. Drops flags added in newer TRL."""
+    params = inspect.signature(init).parameters
+    if any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()):
+        return dict(kwargs)
+    return {k: v for k, v in kwargs.items() if k in params}
 
 
 def mask_prompt_labels(full_ids: list[int], prompt_len: int) -> list[int]:
@@ -42,3 +55,27 @@ def split_prompt_completion(
     prompt = format_chat_prompt(prompt_messages(messages), context, tokenizer, add_generation_prompt=True)
     completion = last_assistant_content(messages)
     return prompt, completion
+
+
+def tokenize_prompt_completion(
+    tokenizer: Any,
+    prompt: str,
+    completion: str,
+    max_seq: int,
+) -> dict[str, list[int]]:
+    """Tokenize prompt+completion and mask prompt labels with MASK_ID (-100)."""
+    prompt_ids = list(tokenizer(prompt, add_special_tokens=False)["input_ids"])
+    completion_ids = list(tokenizer(completion, add_special_tokens=False)["input_ids"])
+    eos = getattr(tokenizer, "eos_token_id", None)
+    if eos is not None and (not completion_ids or completion_ids[-1] != int(eos)):
+        completion_ids = completion_ids + [int(eos)]
+    full = prompt_ids + completion_ids
+    if max_seq > 0:
+        full = full[:max_seq]
+    prompt_len = min(len(prompt_ids), len(full))
+    labels = mask_prompt_labels(full, prompt_len)
+    return {
+        "input_ids": full,
+        "attention_mask": [1] * len(full),
+        "labels": labels,
+    }

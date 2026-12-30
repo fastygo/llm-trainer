@@ -26,7 +26,7 @@ go build -o llm-trainer ./cmd/llm-trainer
 pid=$!
 trap 'kill $pid 2>/dev/null || true' EXIT
 for i in $(seq 1 40); do
-  if curl -fsS -o /dev/null "http://127.0.0.1:${LLMTRAINER_LISTEN##*:}/healthz"; then
+  if curl -fsS -o /dev/null "http://127.0.0.1:${LLMTRAINER_LISTEN##*:}/healthz" 2>/dev/null; then
     break
   fi
   sleep 0.25

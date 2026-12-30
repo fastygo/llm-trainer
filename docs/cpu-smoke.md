@@ -35,6 +35,15 @@ PYTHONPATH=worker python3 -m llm_trainer_worker \
   --base-url http://127.0.0.1:8080 --dataset trainer --once --artifacts artifacts
 ```
 
+Job `cpu-embedding` snapshots `sentence-transformers/all-MiniLM-L6-v2`
+(`scripts/make_tiny_bert.py`) — a BERT-family MiniLM that llama.cpp convert
+supports. `prajjwal1/bert-tiny` is not used: its tokenizer.json BPE
+pre-tokenizer is not recognized.
+
+SFT assistant-only loss does **not** depend on TRL `completion_only_loss`
+(absent in pinned TRL 0.13). The worker tokenizes prompt/completion and sets
+prompt `labels = -100`.
+
 CI installs llama.cpp (`scripts/install-llama-cpp.sh`) so GGUF Q8_0 conversion
 and embedding encode run. Locally, without `llama-quantize` the worker keeps
 the merged checkpoint and does **not** label F16 or a marker as Q8_0. The

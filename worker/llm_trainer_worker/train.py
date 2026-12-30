@@ -7,7 +7,12 @@ from pathlib import Path
 from typing import Any
 
 from .export import convert_to_gguf_q8_0, sha256_file, write_stub_gguf, write_stub_onnx
-from .sft_mask import split_prompt_completion
+from .sft_mask import (
+    MASK_ID,
+    filter_ctor_kwargs,
+    split_prompt_completion,
+    tokenize_prompt_completion,
+)
 from .recipes import is_stub
 
 
@@ -192,7 +197,7 @@ def _train_hf(
         import torch
         from datasets import Dataset
         from peft import LoraConfig, PeftModel, TaskType, get_peft_model
-        from transformers import AutoModelForCausalLM, AutoTokenizer, TrainerCallback
+        from transformers import AutoModelForCausalLM, AutoTokenizer, DataCollatorForSeq2Seq, TrainerCallback
         from trl import DPOConfig, DPOTrainer, SFTConfig, SFTTrainer
     except ImportError as exc:
         raise RuntimeError(
@@ -231,12 +236,20 @@ def _train_hf(
     rows = _load_sft_rows(jsonl_path, tok, assistant_only=assistant_only) if run_type == "sft" else _load_dpo_rows(jsonl_path, tok)
     if not rows:
         raise RuntimeError("no train-split records; refusing to train on an empty set")
-    ds = Dataset.from_list(rows)
+    tokenized = False
+    if run_type == "sft" and assistant_only:
+        ds = Dataset.from_list(_tokenize_sft_rows(rows, tok, max_seq))
+        tokenized = True
+    else:
+        ds = Dataset.from_list(rows)
     eval_ds = None
     if run_type == "sft" and val_jsonl_path and val_jsonl_path.exists() and val_jsonl_path.read_text(encoding="utf-8").strip():
         val_rows = _load_sft_rows(val_jsonl_path, tok, assistant_only=assistant_only)
         if val_rows:
-            eval_ds = Dataset.from_list(val_rows)
+            if tokenized:
+                eval_ds = Dataset.from_list(_tokenize_sft_rows(val_rows, tok, max_seq))
+            else:
+                eval_ds = Dataset.from_list(val_rows)
     adapter_dir = out_dir / "adapter"
     adapter_dir.mkdir(parents=True, exist_ok=True)
 
@@ -281,8 +294,11 @@ def _train_hf(
             **{k: v for k, v in eval_kwargs.items() if k != "save_strategy"},
         )
         trainer = DPOTrainer(
-            model=model, args=args, train_dataset=ds, eval_dataset=eval_ds,
-            processing_class=tok, callbacks=callbacks or None,
+            **_trainer_init_kwargs(
+                DPOTrainer,
+                model=model, args=args, train_dataset=ds, eval_dataset=eval_ds,
+                processing_class=tok, tokenizer=tok, callbacks=callbacks or None,
+            )
         )
     else:
         sft_kwargs: dict[str, Any] = {
@@ -296,18 +312,26 @@ def _train_hf(
             "bf16": dtype == torch.bfloat16,
             "fp16": False,
             "max_seq_length": max_seq,
+            "packing": False,
+            "remove_unused_columns": False,
         }
-        if assistant_only:
-            sft_kwargs["completion_only_loss"] = True
-        else:
+        # TRL 0.13 has no completion_only_loss; we pre-tokenize with labels=-100.
+        if not tokenized:
             sft_kwargs["dataset_text_field"] = "text"
-        args = SFTConfig(
-            **sft_kwargs,
-            **{k: v for k, v in eval_kwargs.items() if k != "save_strategy"},
-        )
+        sft_kwargs.update({k: v for k, v in eval_kwargs.items() if k != "save_strategy"})
+        args = SFTConfig(**filter_ctor_kwargs(SFTConfig.__init__, sft_kwargs))
+        extra: dict[str, Any] = {}
+        if tokenized:
+            extra["data_collator"] = DataCollatorForSeq2Seq(
+                tokenizer=tok, padding=True, label_pad_token_id=MASK_ID,
+            )
         trainer = SFTTrainer(
-            model=model, args=args, train_dataset=ds, eval_dataset=eval_ds,
-            processing_class=tok, callbacks=callbacks or None,
+            **_trainer_init_kwargs(
+                SFTTrainer,
+                model=model, args=args, train_dataset=ds, eval_dataset=eval_ds,
+                processing_class=tok, tokenizer=tok, callbacks=callbacks or None,
+                **extra,
+            )
         )
 
     trainer.train()
@@ -352,6 +376,25 @@ def _metrics_from_trainer(trainer: Any, max_steps: int) -> dict[str, Any]:
     out: dict[str, Any] = {"loss": loss, "steps": steps}
     if eval_loss is not None:
         out["eval_loss"] = eval_loss
+    return out
+
+
+def _trainer_init_kwargs(cls: Any, **kwargs: Any) -> dict[str, Any]:
+    """Pass processing_class (TRL ≥0.12) or tokenizer (older) without unknown kwargs."""
+    params = filter_ctor_kwargs(cls.__init__, kwargs)
+    if "processing_class" in params and "tokenizer" in params:
+        params.pop("tokenizer", None)
+    return params
+
+
+def _tokenize_sft_rows(rows: list[dict[str, str]], tokenizer: Any, max_seq: int) -> list[dict[str, list[int]]]:
+    out: list[dict[str, list[int]]] = []
+    for row in rows:
+        rec = tokenize_prompt_completion(tokenizer, row["prompt"], row["completion"], max_seq)
+        if any(x != MASK_ID for x in rec["labels"]):
+            out.append(rec)
+    if not out:
+        raise RuntimeError("assistant-only SFT produced no completion tokens")
     return out
 
 

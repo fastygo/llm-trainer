@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CPU embedding smoke: train tiny BERT, trainer-encoded eval vs base, export, bundle.
+"""CPU embedding smoke: train MiniLM-L6, trainer-encoded eval vs base, export, bundle.
 
 Promote runs only when the trainer-computed retrieval eval beats the base model.
 A miss refuses promote; export and bundle still run. No constructed arenas.
@@ -72,7 +72,7 @@ def worker_once() -> None:
 
 def main() -> None:
     if not SMOKE_MODEL:
-        raise SystemExit("LLMTRAINER_SMOKE_MODEL must point at the tiny BERT directory")
+        raise SystemExit("LLMTRAINER_SMOKE_MODEL must point at the MiniLM snapshot directory")
     mined = action("trainer.datasets.mine_hard_negatives", {"datasetId": TRAINING_DS, "k": 2, "method": "bm25"})
     assert mined.get("versionId"), mined
 

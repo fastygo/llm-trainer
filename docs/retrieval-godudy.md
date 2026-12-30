@@ -48,8 +48,9 @@ Matryoshka dims from the recipe):
 | BAAI/bge-m3 | MIT | Multi-granularity; good default for mixed languages |
 | intfloat/multilingual-e5-small or base | MIT | Use the documented query/passage prefixes |
 
-CPU smoke in CI uses a **tiny local BERT** (`scripts/make_tiny_bert.py`), not
-these production checkpoints.
+CPU smoke in CI snapshots **all-MiniLM-L6-v2** (`scripts/make_tiny_bert.py`),
+a BERT-family checkpoint llama.cpp `convert_hf_to_gguf.py` supports. It does
+not use `prajjwal1/bert-tiny` (BPE pre-tokenizer is not recognized).
 
 ## How to pick a winner on our eval
 

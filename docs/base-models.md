@@ -47,7 +47,7 @@ with the matching role.
 | `gemma-3-4b` | `google/gemma-3-4b-it` | 4B | Gemma Terms | 128K | Not Apache-2.0 |
 | `lfm2-1.2b` | `LiquidAI/LFM2-1.2B` | 1.2B | LFM License 1.0 | 32K | Confirm client use |
 | `smoke-qwen2` | `hf-internal-testing/tiny-random-Qwen2ForCausalLM` | — | Apache-2.0 | 64 | CPU smoke only |
-| `smoke-bert-tiny` | `prajjwal1/bert-tiny` | — | Apache-2.0 | 64 | Embedding smoke |
+| `smoke-minilm` | `sentence-transformers/all-MiniLM-L6-v2` | 22M | Apache-2.0 | 256 | Embedding smoke; llama.cpp GGUF convert |
 
 Recommended generation recipe: LoRA r=16, alpha=32, BF16, batch 1, then merge
 and export GGUF Q8_0. Training needs a GPU (planning figures, not quotes; no

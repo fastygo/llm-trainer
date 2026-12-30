@@ -270,13 +270,13 @@ func Catalog() []Entry {
 			ExportQuant:    "gguf_q8_0",
 		},
 		{
-			ID:             "smoke-bert-tiny",
-			HFRepo:         "prajjwal1/bert-tiny",
+			ID:             "smoke-minilm",
+			HFRepo:         "sentence-transformers/all-MiniLM-L6-v2",
 			License:        "Apache-2.0",
-			ParamsB:        0.004,
-			ContextTokens:  64,
+			ParamsB:        0.022,
+			ContextTokens:  256,
 			ChatTemplate:   "",
-			ProvenanceNote: "CPU smoke embedding only. CI may materialize a local tiny BERT directory. Primary artifact is GGUF Q8_0 via llama.cpp convert (embedding mode); ONNX is optional/secondary.",
+			ProvenanceNote: "CPU smoke embedding only. MiniLM-L6 BERT-family checkpoint that llama.cpp convert_hf_to_gguf.py supports (prajjwal1/bert-tiny is not convertible: BPE pre-tokenizer). Primary artifact is GGUF Q8_0 via llama.cpp convert (embedding mode); ONNX is optional/secondary.",
 			Allowed:        true,
 			Trainable:      true,
 			Kind:           KindSmoke,
@@ -295,6 +295,9 @@ func flagGgufConvert(rows []Entry) []Entry {
 		case "muse-glimmer":
 			out[i].GgufConvert = false
 			out[i].GgufConvertNote = "not a Hugging Face weight checkpoint; llama.cpp convert_hf_to_gguf.py does not apply"
+		case "smoke-minilm":
+			out[i].GgufConvert = true
+			out[i].ExportQuant = "gguf_q8_0"
 		default:
 			out[i].GgufConvert = true
 			if out[i].ExportQuant == "" || out[i].ExportQuant == "onnx" {

@@ -8,6 +8,7 @@ ONNX is optional/secondary for embeddings only.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -81,6 +82,26 @@ def llama_cpp_unavailable_reason(llama_cpp_dir: str | None = None) -> str | None
     return None
 
 
+def huggingface_dir_for_gguf(path: Path) -> Path:
+    """llama.cpp convert wants a Hugging Face checkpoint, not a SentenceTransformer wrapper."""
+    path = Path(path)
+    modules = path / "modules.json"
+    if modules.exists():
+        try:
+            data = json.loads(modules.read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                for item in data:
+                    sub = path / str((item or {}).get("path") or "")
+                    if (sub / "config.json").exists():
+                        return sub
+        except (OSError, json.JSONDecodeError, TypeError):
+            pass
+    for cand in (path, path / "0_Transformer", path / "0_BERT"):
+        if (cand / "config.json").exists():
+            return cand
+    return path
+
+
 def convert_to_gguf_q8_0(merged_dir: Path, out_path: Path, llama_cpp_dir: str | None = None) -> Path:
     """Convert a merged HF directory to GGUF Q8_0. Fails closed if llama-quantize is missing."""
     llama_cpp_dir = llama_cpp_dir or os.environ.get("LLAMA_CPP_DIR", "")
@@ -90,6 +111,7 @@ def convert_to_gguf_q8_0(merged_dir: Path, out_path: Path, llama_cpp_dir: str | 
     convert = convert_script(llama_cpp_dir)
     quantize = find_llama_quantize(llama_cpp_dir)
     assert convert is not None and quantize is not None
+    merged_dir = huggingface_dir_for_gguf(Path(merged_dir))
     out_path.parent.mkdir(parents=True, exist_ok=True)
     f16_path = out_path.with_suffix(".f16.gguf")
     cmd = ["python3", str(convert), str(merged_dir), "--outfile", str(f16_path), "--outtype", "f16"]

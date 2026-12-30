@@ -11,5 +11,6 @@ transformers==4.47.1
 datasets==3.2.0
 accelerate==1.2.1
 peft==0.14.0
+# 0.13 has no SFTConfig.completion_only_loss; worker masks prompt labels=-100.
 trl==0.13.0
 sentence-transformers==3.3.1

@@ -65,11 +65,11 @@ func TestValidateRefusesUnsupportedGgufConvert(t *testing.T) {
 
 func TestValidateExplicitTargetModules(t *testing.T) {
 	res := recipe.ValidateMap(map[string]any{
-		"baseModel":         "Qwen/Qwen3-1.7B",
-		"method":            "lora",
-		"targetModules":     "explicit",
-		"targetModuleList":  []any{},
-		"exportQuant":       "gguf_q8_0",
+		"baseModel":        "Qwen/Qwen3-1.7B",
+		"method":           "lora",
+		"targetModules":    "explicit",
+		"targetModuleList": []any{},
+		"exportQuant":      "gguf_q8_0",
 	})
 	if res.Valid {
 		t.Fatal("empty targetModuleList must fail")
@@ -89,7 +89,7 @@ func TestValidateExplicitTargetModules(t *testing.T) {
 func TestValidateSmokeEmbeddingGguf(t *testing.T) {
 	res := recipe.ValidateMap(map[string]any{
 		"preset":      "smoke",
-		"baseModel":   "prajjwal1/bert-tiny",
+		"baseModel":   "sentence-transformers/all-MiniLM-L6-v2",
 		"method":      "mnrl",
 		"exportQuant": "gguf_q8_0",
 	})
@@ -123,9 +123,9 @@ func TestPresetsHaveQ8OnlyAndStatuses(t *testing.T) {
 }
 
 func TestCatalogGgufConvertFlags(t *testing.T) {
-	bert := basemodel.Lookup("smoke-bert-tiny")
-	if bert == nil || !bert.GgufConvert || bert.ExportQuant != "gguf_q8_0" {
-		t.Fatalf("bert tiny must be Q8_0 convert-supported: %+v", bert)
+	mini := basemodel.Lookup("smoke-minilm")
+	if mini == nil || !mini.GgufConvert || mini.ExportQuant != "gguf_q8_0" {
+		t.Fatalf("MiniLM smoke must be Q8_0 convert-supported: %+v", mini)
 	}
 	muse := basemodel.Lookup("muse-glimmer")
 	if muse == nil || muse.GgufConvert {
@@ -135,8 +135,8 @@ func TestCatalogGgufConvertFlags(t *testing.T) {
 	if v.OK || !strings.Contains(v.Reason, "llama.cpp") {
 		t.Fatalf("unsupported reason: %+v", v)
 	}
-	if v := basemodel.CheckGgufConvert("prajjwal1/bert-tiny", ""); !v.OK {
-		t.Fatalf("bert: %+v", v)
+	if v := basemodel.CheckGgufConvert("sentence-transformers/all-MiniLM-L6-v2", ""); !v.OK {
+		t.Fatalf("minilm: %+v", v)
 	}
 	if v := basemodel.CheckGgufConvert("/tmp/tiny-bert", "smoke"); !v.OK {
 		t.Fatalf("smoke local: %+v", v)

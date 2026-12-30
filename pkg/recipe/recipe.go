@@ -19,19 +19,19 @@ const DefaultQ8RegressionThreshold = 0.03
 
 // Result is a validation report (REST = MCP = CLI).
 type Result struct {
-	Valid   bool           `json:"valid"`
-	Errors  []string       `json:"errors,omitempty"`
-	Recipe  map[string]any `json:"recipe,omitempty"`
-	Preset  *Preset        `json:"preset,omitempty"`
+	Valid   bool             `json:"valid"`
+	Errors  []string         `json:"errors,omitempty"`
+	Recipe  map[string]any   `json:"recipe,omitempty"`
+	Preset  *Preset          `json:"preset,omitempty"`
 	Catalog *basemodel.Entry `json:"catalog,omitempty"`
 }
 
 // Preset is a named recipe overlay with a verification status.
 type Preset struct {
-	ID      string         `json:"id"`
-	Status  string         `json:"status"` // supported | to-verify
-	Note    string         `json:"note,omitempty"`
-	Recipe  map[string]any `json:"recipe"`
+	ID     string         `json:"id"`
+	Status string         `json:"status"` // supported | to-verify
+	Note   string         `json:"note,omitempty"`
+	Recipe map[string]any `json:"recipe"`
 }
 
 // SchemaJSON is the published recipe schema bytes.
@@ -170,7 +170,7 @@ func Presets() []Preset {
 			Status: "supported",
 			Note:   "CPU smoke embedding. Primary artifact GGUF Q8_0 (llama.cpp embedding mode). ONNX optional.",
 			Recipe: map[string]any{
-				"preset": "smoke", "baseModel": "prajjwal1/bert-tiny", "method": "mnrl",
+				"preset": "smoke", "baseModel": "sentence-transformers/all-MiniLM-L6-v2", "method": "mnrl",
 				"epochs": 1, "maxSteps": 24, "batchSize": 2, "learningRate": 0.0002,
 				"maxSeqLen": 64, "precision": "fp32", "device": "cpu", "pooling": "mean",
 				"normalize": true, "exportQuant": "gguf_q8_0",

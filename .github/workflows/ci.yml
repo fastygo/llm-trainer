@@ -69,7 +69,7 @@ jobs:
           ./llm-trainer serve > server.log 2>&1 &
           pid=$!
           for i in $(seq 1 40); do
-            if curl -fsS -o /dev/null http://127.0.0.1:18080/healthz; then break; fi
+            if curl -fsS -o /dev/null http://127.0.0.1:18080/healthz 2>/dev/null; then break; fi
             sleep 0.25
           done
           curl -fsS http://127.0.0.1:18080/healthz >/dev/null
@@ -156,19 +156,18 @@ jobs:
         env:
           LLAMA_CPP_DIR: ${{ runner.temp }}/llama.cpp
         run: bash scripts/install-llama-cpp.sh
-      - name: materialize tiny BERT
+      - name: snapshot MiniLM smoke base
         env:
-          HF_HUB_OFFLINE: "1"
-          TRANSFORMERS_OFFLINE: "1"
-          TINY_BERT: ${{ runner.temp }}/tiny-bert
-        run: python3 scripts/make_tiny_bert.py --out "$TINY_BERT"
+          HF_HOME: ${{ runner.temp }}/hf
+          SMOKE_MINILM: ${{ runner.temp }}/minilm
+        run: python3 scripts/make_tiny_bert.py --out "$SMOKE_MINILM"
       - name: embedding CPU cycle
         env:
           LLMTRAINER_ENV: dev
           LLMTRAINER_OFFLINE: "1"
           LLMTRAINER_DATA: ${{ runner.temp }}/trainer-data
           LLMTRAINER_LISTEN: 127.0.0.1:18081
-          LLMTRAINER_SMOKE_MODEL: ${{ runner.temp }}/tiny-bert
+          LLMTRAINER_SMOKE_MODEL: ${{ runner.temp }}/minilm
           LLAMA_CPP_DIR: ${{ runner.temp }}/llama.cpp
           HF_HOME: ${{ runner.temp }}/hf
           HF_HUB_OFFLINE: "1"

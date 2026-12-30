@@ -22,11 +22,18 @@ from llm_trainer_worker.export import (  # noqa: E402
     ONNX_SECONDARY,
     convert_to_gguf_q8_0,
     find_llama_quantize,
+    huggingface_dir_for_gguf,
     llama_cpp_unavailable_reason,
     write_stub_gguf,
     write_stub_onnx,
 )
-from llm_trainer_worker.sft_mask import MASK_ID, mask_prompt_labels, split_prompt_completion  # noqa: E402
+from llm_trainer_worker.sft_mask import (  # noqa: E402
+    MASK_ID,
+    filter_ctor_kwargs,
+    mask_prompt_labels,
+    split_prompt_completion,
+    tokenize_prompt_completion,
+)
 from llm_trainer_worker.embed import load_retrieval_rows  # noqa: E402
 from llm_trainer_worker.recipes import (  # noqa: E402
     SMOKE_EMBEDDING_RECIPE,
@@ -235,6 +242,7 @@ class WorkerTests(unittest.TestCase):
     def test_embedding_smoke_recipe(self) -> None:
         self.assertEqual(SMOKE_EMBEDDING_RECIPE["device"], "cpu")
         self.assertEqual(SMOKE_EMBEDDING_RECIPE["method"], "mnrl")
+        self.assertIn("MiniLM", SMOKE_EMBEDDING_RECIPE["baseModel"])
         rec = {"data": {"type": "embedding", "recipe": {"preset": "smoke", "stub": True, "matryoshkaDims": [32, 64], "queryPrefix": "query: "}}}
         r = recipe_from_run(rec)
         self.assertEqual(r["method"], "mnrl")
@@ -269,6 +277,41 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(labels[3:], [4, 5])
         with self.assertRaises(ValueError):
             mask_prompt_labels([1, 2], 5)
+
+    def test_filter_ctor_kwargs_drops_unknown(self) -> None:
+        class Cfg:
+            def __init__(self, output_dir: str, max_steps: int = 1) -> None:
+                self.output_dir = output_dir
+                self.max_steps = max_steps
+
+        got = filter_ctor_kwargs(
+            Cfg.__init__,
+            {"output_dir": "x", "max_steps": 3, "completion_only_loss": True},
+        )
+        self.assertEqual(got, {"output_dir": "x", "max_steps": 3})
+        self.assertNotIn("completion_only_loss", got)
+
+    def test_tokenize_prompt_completion_masks_prompt(self) -> None:
+        class Tok:
+            eos_token_id = 0
+
+            def __call__(self, text: str, add_special_tokens: bool = False) -> dict[str, list[int]]:
+                return {"input_ids": [ord(c) % 40 + 1 for c in text]}
+
+        rec = tokenize_prompt_completion(Tok(), "abc", "de", max_seq=16)
+        self.assertEqual(rec["input_ids"][:3], [ord("a") % 40 + 1, ord("b") % 40 + 1, ord("c") % 40 + 1])
+        self.assertEqual(rec["labels"][:3], [MASK_ID, MASK_ID, MASK_ID])
+        self.assertTrue(all(x != MASK_ID for x in rec["labels"][3:]))
+        self.assertEqual(rec["labels"][-1], 0)
+
+    def test_huggingface_dir_for_gguf_unwraps_sentence_transformer(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            inner = root / "0_Transformer"
+            inner.mkdir()
+            (inner / "config.json").write_text("{}", encoding="utf-8")
+            (root / "modules.json").write_text('[{"path": "0_Transformer"}]', encoding="utf-8")
+            self.assertEqual(huggingface_dir_for_gguf(root), inner)
 
     def test_split_prompt_completion_masks_prompt_side(self) -> None:
         prompt, completion = split_prompt_completion(

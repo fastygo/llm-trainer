@@ -32,7 +32,7 @@ parameters (including embeddings) are refused as `train_base`.
 | `gemma-4-e4b` | to-verify | At the 8B cap |
 | `lfm2-1.2b` | to-verify | LFM License 1.0 |
 | `smoke` | supported | CPU SFT |
-| `smoke-embedding` | supported | CPU MNRL → GGUF Q8_0 |
+| `smoke-embedding` | supported | CPU MNRL on MiniLM-L6 → GGUF Q8_0 |
 
 Presets and VRAM estimates assume **Q8_0** for serving (~1 byte/param).
 
