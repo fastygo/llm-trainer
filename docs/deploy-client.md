@@ -27,12 +27,16 @@ one-shot container with the same env and a volume on `LLMTRAINER_DATA`.
 | `LLMTRAINER_JUDGE` | optional | `gigachat` to enable the Cloud.ru judge |
 | `CLOUDRU_API_KEY` | for GigaChat | Foundation Models key (never logged) |
 | `CLOUDRU_BASE_URL` | optional | Default `https://foundation-models.api.cloud.ru/v1` |
-| `CLOUDRU_MODEL` | optional | Default `GigaChat/GigaChat-4-708B-A41` |
-| `LANGFUSE_HOST` | for Langfuse import | Public API origin, e.g. `https://cloud.langfuse.com` |
+| `CLOUDRU_MODEL` | optional | Default `GigaChat/GigaChat-4-708B-A41` — **to be verified** against the Cloud.ru catalog |
+| `LANGFUSE_HOST` | for Langfuse import | Self-hosted origin, e.g. `https://langfuse.example.internal` |
 | `LANGFUSE_PUBLIC_KEY` | with host | Basic auth user |
 | `LANGFUSE_SECRET_KEY` | with host | Basic auth password |
 | `LLAMA_CPP_DIR` | for GGUF Q8_0 | llama.cpp root (`llama-quantize` in root, `build/bin`, or `bin`) |
 | `LLMTRAINER_BASE` | CLI | API URL for `llm-trainer action` |
+
+Langfuse is **self-hosted OSS in Russia** (telemetry off). `LANGFUSE_HOST` must
+point at that instance. No traces, datasets, or scores may be sent to Langfuse
+Cloud.
 
 GPU rental is a provider interface. Spend still requires `trainer.runs.approve`
 then `trainer.gpu.start` (owner token + worker token). No cloud GPU is called

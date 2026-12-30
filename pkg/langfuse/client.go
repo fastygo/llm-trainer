@@ -11,7 +11,8 @@ import (
 	"time"
 )
 
-// Client talks to the Langfuse public REST API (Basic auth: publicKey:secretKey).
+// Client talks to a self-hosted Langfuse public REST API (Basic auth: publicKey:secretKey).
+// BaseURL is LANGFUSE_HOST, e.g. https://langfuse.example.internal — never Langfuse Cloud.
 type Client struct {
 	BaseURL    string
 	PublicKey  string
