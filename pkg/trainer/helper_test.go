@@ -129,7 +129,7 @@ func succeedEmbeddingStub(t *testing.T, svc *service.CoreService, admin domain.P
 func succeedEmbeddingModel(t *testing.T, svc *service.CoreService, admin domain.Principal, datasetID, name string, stub bool, extra map[string]any) (string, string) {
 	t.Helper()
 	ctx := context.Background()
-	recipe := map[string]any{"preset": "smoke", "method": "mnrl", "stub": stub, "baseModel": "prajjwal1/bert-tiny"}
+	recipe := map[string]any{"preset": "smoke", "method": "mnrl", "stub": stub, "baseModel": "sentence-transformers/all-MiniLM-L6-v2"}
 	for k, v := range extra {
 		recipe[k] = v
 	}
@@ -149,13 +149,13 @@ func succeedEmbeddingModel(t *testing.T, svc *service.CoreService, admin domain.
 	if err := os.MkdirAll(adapter, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	art := filepath.Join(adapter, "model.onnx")
-	if err := os.WriteFile(art, []byte("ONNXstub"), 0o644); err != nil {
+	art := filepath.Join(adapter, "model.gguf")
+	if err := os.WriteFile(art, append([]byte("GGUF\x00stub-"), []byte(name)...), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	reported, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.report", mustJSON(t, map[string]any{
 		"runId": rec.ID, "status": "succeeded", "workerId": worker, "leaseToken": token,
-		"artifactPath": art, "adapterPath": adapter, "quant": "onnx",
+		"artifactPath": art, "adapterPath": adapter, "quant": "gguf_q8_0",
 	}))
 	if err != nil {
 		t.Fatal(err)

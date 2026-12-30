@@ -9,28 +9,33 @@ import (
 
 // Recipe is the training hyperparameter blob stored on a run.
 type Recipe struct {
-	Preset           string  `json:"preset"`
-	BaseModel        string  `json:"baseModel"`
-	Method           string  `json:"method"`
-	LoRAR            int     `json:"loraR"`
-	LoRAAlpha        int     `json:"loraAlpha"`
-	Epochs           int     `json:"epochs"`
-	MaxSteps         int     `json:"maxSteps"`
-	BatchSize        int     `json:"batchSize"`
-	LearningRate     float64 `json:"learningRate"`
-	MaxSeqLen        int     `json:"maxSeqLen"`
-	Precision        string  `json:"precision"`
-	Device           string  `json:"device"`
-	Stub             bool    `json:"stub"`
-	Generator        string  `json:"generator,omitempty"`
-	Judge            string  `json:"judge,omitempty"`
-	FromRunID        string  `json:"fromRunId,omitempty"`
-	PromoteThreshold float64 `json:"promoteThreshold,omitempty"`
-	MatryoshkaDims   []int   `json:"matryoshkaDims,omitempty"`
-	QueryPrefix      string  `json:"queryPrefix,omitempty"`
-	PassagePrefix    string  `json:"passagePrefix,omitempty"`
-	Pooling          string  `json:"pooling,omitempty"`
-	Normalize        bool    `json:"normalize"`
+	Preset                string   `json:"preset"`
+	BaseModel             string   `json:"baseModel"`
+	Method                string   `json:"method"`
+	LoRAR                 int      `json:"loraR"`
+	LoRAAlpha             int      `json:"loraAlpha"`
+	Epochs                int      `json:"epochs"`
+	MaxSteps              int      `json:"maxSteps"`
+	BatchSize             int      `json:"batchSize"`
+	LearningRate          float64  `json:"learningRate"`
+	MaxSeqLen             int      `json:"maxSeqLen"`
+	Precision             string   `json:"precision"`
+	Device                string   `json:"device"`
+	Stub                  bool     `json:"stub"`
+	Generator             string   `json:"generator,omitempty"`
+	Judge                 string   `json:"judge,omitempty"`
+	FromRunID             string   `json:"fromRunId,omitempty"`
+	PromoteThreshold      float64  `json:"promoteThreshold,omitempty"`
+	MatryoshkaDims        []int    `json:"matryoshkaDims,omitempty"`
+	QueryPrefix           string   `json:"queryPrefix,omitempty"`
+	PassagePrefix         string   `json:"passagePrefix,omitempty"`
+	Pooling               string   `json:"pooling,omitempty"`
+	Normalize             bool     `json:"normalize"`
+	ExportQuant           string   `json:"exportQuant,omitempty"`
+	Q8RegressionThreshold float64  `json:"q8RegressionThreshold,omitempty"`
+	AssistantOnlyLoss     bool     `json:"assistantOnlyLoss,omitempty"`
+	TargetModules         string   `json:"targetModules,omitempty"`
+	TargetModuleList      []string `json:"targetModuleList,omitempty"`
 }
 
 // Estimate is a planning figure, not a quote.
@@ -45,29 +50,31 @@ type Estimate struct {
 }
 
 // SmokeRecipe is the CPU-only recipe that should finish in a few minutes
-// on 8 vCPU / 15 GB RAM with a tiny random Qwen-arch model (or the stub trainer).
+// on 8 vCPU / 15 GB RAM with SmolLM2-135M-Instruct (or the stub trainer).
 func SmokeRecipe() Recipe {
 	return Recipe{
-		Preset:       "smoke",
-		BaseModel:    "hf-internal-testing/tiny-random-Qwen2ForCausalLM",
-		Method:       "lora",
-		LoRAR:        4,
-		LoRAAlpha:    8,
-		Epochs:       1,
-		MaxSteps:     3,
-		BatchSize:    1,
-		LearningRate: 2e-4,
-		MaxSeqLen:    64,
-		Precision:    "fp32",
-		Device:       "cpu",
-		Stub:         false,
+		Preset:            "smoke",
+		BaseModel:         "HuggingFaceTB/SmolLM2-135M-Instruct",
+		Method:            "lora",
+		LoRAR:             4,
+		LoRAAlpha:         8,
+		Epochs:            1,
+		MaxSteps:          3,
+		BatchSize:         1,
+		LearningRate:      2e-4,
+		MaxSeqLen:         64,
+		Precision:         "fp32",
+		Device:            "cpu",
+		Stub:              false,
+		ExportQuant:       "gguf_q8_0",
+		AssistantOnlyLoss: true,
 	}
 }
 
 // EstimateRecipe returns a conservative cost/time preview.
 func EstimateRecipe(r Recipe, itemCount int) Estimate {
 	if r.Preset == "smoke" || strings.EqualFold(r.Device, "cpu") || r.Stub {
-		sec := 180
+		sec := 420
 		if r.Stub {
 			sec = 5
 		}
@@ -153,16 +160,19 @@ func LFMRecipe() Recipe {
 
 func generationLoRARecipe(base string, seq int) Recipe {
 	return Recipe{
-		BaseModel:    base,
-		Method:       "lora",
-		LoRAR:        16,
-		LoRAAlpha:    32,
-		Epochs:       1,
-		BatchSize:    1,
-		LearningRate: 2e-4,
-		MaxSeqLen:    seq,
-		Precision:    "bf16",
-		Device:       "cuda",
+		BaseModel:             base,
+		Method:                "lora",
+		LoRAR:                 16,
+		LoRAAlpha:             32,
+		Epochs:                1,
+		BatchSize:             1,
+		LearningRate:          2e-4,
+		MaxSeqLen:             seq,
+		Precision:             "bf16",
+		Device:                "cuda",
+		ExportQuant:           "gguf_q8_0",
+		AssistantOnlyLoss:     true,
+		Q8RegressionThreshold: 0.03,
 	}
 }
 
@@ -170,22 +180,24 @@ func round2(v float64) float64 {
 	return float64(int(v*100+0.5)) / 100
 }
 
-// SmokeEmbeddingRecipe is the CPU-only embedding fine-tune (MNRL, tiny BERT).
+// SmokeEmbeddingRecipe is the CPU-only embedding fine-tune (MNRL, MiniLM-L6).
 func SmokeEmbeddingRecipe() Recipe {
 	return Recipe{
-		Preset:       "smoke",
-		BaseModel:    "prajjwal1/bert-tiny",
-		Method:       "mnrl",
-		Epochs:       1,
-		MaxSteps:     24,
-		BatchSize:    2,
-		LearningRate: 2e-4,
-		MaxSeqLen:    64,
-		Precision:    "fp32",
-		Device:       "cpu",
-		Pooling:      "mean",
-		Normalize:    true,
-		Stub:         false,
+		Preset:                "smoke",
+		BaseModel:             "sentence-transformers/all-MiniLM-L6-v2",
+		Method:                "mnrl",
+		Epochs:                1,
+		MaxSteps:              24,
+		BatchSize:             2,
+		LearningRate:          2e-4,
+		MaxSeqLen:             64,
+		Precision:             "fp32",
+		Device:                "cpu",
+		Pooling:               "mean",
+		Normalize:             true,
+		Stub:                  false,
+		ExportQuant:           "gguf_q8_0",
+		Q8RegressionThreshold: 0.03,
 	}
 }
 

@@ -67,6 +67,12 @@ func (m *Module) handleRunCreate(ctx context.Context, req ports.ActionRequest) (
 	if err := gateRecipeRoles(recipe); err != nil {
 		return nil, err
 	}
+	if recipe.ExportQuant == "" {
+		recipe.ExportQuant = "gguf_q8_0"
+	}
+	if err := gateRecipeDocument(recipe); err != nil {
+		return nil, err
+	}
 	suiteID := strings.TrimSpace(in.EvalSuiteID)
 	if suiteID == "" {
 		suites, err := m.svc.QueryRecords(ctx, req.Principal, req.DatasetID, ColEvalSuites, domain.Query{
@@ -247,10 +253,11 @@ func (m *Module) handleRunReport(ctx context.Context, req ports.ActionRequest) (
 		OutputModelID string         `json:"outputModelId"`
 		ActualSeconds int            `json:"actualSeconds"`
 		ArtifactPath  string         `json:"artifactPath"`
-		AdapterPath   string         `json:"adapterPath"`
-		Quant         string         `json:"quant"`
-		WorkerID      string         `json:"workerId"`
-		LeaseToken    string         `json:"leaseToken"`
+		AdapterPath     string         `json:"adapterPath"`
+		Quant           string         `json:"quant"`
+		ArtifactSHA256  string         `json:"artifactSha256"`
+		WorkerID        string         `json:"workerId"`
+		LeaseToken      string         `json:"leaseToken"`
 	}
 	if err := json.Unmarshal(req.Input, &in); err != nil || strings.TrimSpace(in.RunID) == "" {
 		return nil, fmt.Errorf("%w: runId is required", domain.ErrValidation)
@@ -293,16 +300,21 @@ func (m *Module) handleRunReport(ctx context.Context, req ports.ActionRequest) (
 		patch["adapterPath"] = in.AdapterPath
 	}
 	if next == StatusSucceeded && in.OutputModelID == "" && in.ArtifactPath != "" {
+		sum := strings.TrimSpace(in.ArtifactSHA256)
+		if sum == "" {
+			sum = hashArtifactFile(in.ArtifactPath)
+		}
 		model, merr := m.svc.CreateRecord(ctx, req.Principal, req.DatasetID, ColModels, "", map[string]any{
-			"name":           asString(rec.Data["name"]) + "-out",
-			"baseModel":      rec.Data["baseModel"],
-			"runId":          rec.ID,
-			"datasetVersion": rec.Data["datasetVersionId"],
-			"adapterPath":    in.AdapterPath,
-			"channel":        "default",
-			"promoted":       false,
-			"artifactPath":   in.ArtifactPath,
-			"quant":          defaultQuant(in.Quant),
+			"name":            asString(rec.Data["name"]) + "-out",
+			"baseModel":       rec.Data["baseModel"],
+			"runId":           rec.ID,
+			"datasetVersion":  rec.Data["datasetVersionId"],
+			"adapterPath":     in.AdapterPath,
+			"channel":         "default",
+			"promoted":        false,
+			"artifactPath":    in.ArtifactPath,
+			"quant":           defaultQuant(in.Quant),
+			"artifactSha256":  sum,
 		})
 		if merr != nil {
 			return nil, merr

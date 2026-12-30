@@ -37,6 +37,15 @@ type ArenaSummary struct {
 	CallerVectors   bool               `json:"callerVectors,omitempty"`
 	CallerThreshold bool               `json:"callerThreshold,omitempty"`
 	Diagnostic      bool               `json:"diagnostic,omitempty"`
+	Quant           string             `json:"quant,omitempty"`
+	ArtifactSHA256  string             `json:"artifactSha256,omitempty"`
+	FP32MRR10       float64            `json:"fp32MrrAt10,omitempty"`
+	FP32RecallAtK   float64            `json:"fp32RecallAtK,omitempty"`
+	FP32NDCG10      float64            `json:"fp32NdcgAt10,omitempty"`
+	Q8DeltaMRR      float64            `json:"q8DeltaMrr,omitempty"`
+	Q8DeltaRecall   float64            `json:"q8DeltaRecall,omitempty"`
+	Q8DeltaNDCG     float64            `json:"q8DeltaNdcg,omitempty"`
+	Q8RegressionOK  bool               `json:"q8RegressionOk"`
 }
 
 func (m *Module) handleEvalArena(ctx context.Context, req ports.ActionRequest) (any, error) {

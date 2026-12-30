@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/fastygo/llm-trainer/pkg/embedder"
+	"github.com/fastygo/llm-trainer/pkg/recipe"
 	"github.com/fastygo/llm-trainer/pkg/retrieval"
 	"github.com/fastygo/server/pkg/domain"
 	"github.com/fastygo/server/pkg/ports"
@@ -68,15 +69,22 @@ func (m *Module) handleEvalRetrieval(ctx context.Context, req ports.ActionReques
 	var model domain.Record
 	stubRun := false
 	adapterPath := ""
+	artifactPath := ""
+	quant := ""
+	artifactHash := ""
 	basePath := strings.TrimSpace(in.BaseModelID)
 	qPrefix, pPrefix := "", ""
 	threshold := DefaultEmbeddingPromoteDelta
+	q8Limit := recipe.DefaultQ8RegressionThreshold
 	if in.ModelID != "" {
 		model, err = m.svc.GetRecord(ctx, req.Principal, req.DatasetID, ColModels, in.ModelID)
 		if err != nil {
 			return nil, err
 		}
 		adapterPath = asString(model.Data["adapterPath"])
+		artifactPath = asString(model.Data["artifactPath"])
+		quant = asString(model.Data["quant"])
+		artifactHash = asString(model.Data["artifactSha256"])
 		if rec, rerr := retrievalRecipe(ctx, m, req.Principal, req.DatasetID, model); rerr == nil {
 			stubRun = rec.Stub
 			if rec.BaseModel != "" {
@@ -86,10 +94,16 @@ func (m *Module) handleEvalRetrieval(ctx context.Context, req ports.ActionReques
 			if rec.PromoteThreshold > 0 && rec.PromoteThreshold < 0.5 {
 				threshold = rec.PromoteThreshold
 			}
+			if rec.Q8RegressionThreshold > 0 {
+				q8Limit = rec.Q8RegressionThreshold
+			}
+			if rec.ExportQuant != "" && quant == "" {
+				quant = rec.ExportQuant
+			}
 		}
 	}
 
-	var candVecs, baseVecs map[string][]float64
+	var candVecs, baseVecs, fp32Vecs map[string][]float64
 	if callerVectors {
 		candVecs = in.CandidateVectors
 		baseVecs = in.BaseVectors
@@ -97,20 +111,27 @@ func (m *Module) handleEvalRetrieval(ctx context.Context, req ports.ActionReques
 		if m.encoder == nil {
 			return nil, fmt.Errorf("%w: retrieval eval requires a configured encoder (caller vectors are diagnostic-only and cannot promote)", domain.ErrValidation)
 		}
-		if strings.TrimSpace(in.ModelID) == "" || adapterPath == "" {
-			return nil, fmt.Errorf("%w: modelId with an adapter path is required for trainer-computed retrieval eval", domain.ErrValidation)
+		if strings.TrimSpace(in.ModelID) == "" {
+			return nil, fmt.Errorf("%w: modelId is required for trainer-computed retrieval eval", domain.ErrValidation)
+		}
+		candPath := retrievalCandidatePath(artifactPath, quant)
+		if candPath == "" {
+			return nil, fmt.Errorf("%w: Q8_0 GGUF artifactPath is required for trainer-computed retrieval eval (adapter-only is not the serving artifact)", domain.ErrValidation)
 		}
 		if basePath == "" {
 			return nil, fmt.Errorf("%w: recipe.baseModel is required to encode the base checkpoint", domain.ErrValidation)
 		}
 		encodeItems := retrievalEncodeItems(held, corpus, qPrefix, pPrefix)
-		candVecs, err = m.encoder.Encode(ctx, adapterPath, encodeItems)
+		candVecs, err = m.encoder.Encode(ctx, candPath, encodeItems)
 		if err != nil {
-			return nil, fmt.Errorf("encode candidate: %w", err)
+			return nil, fmt.Errorf("encode Q8_0 candidate %s: %w", candPath, err)
 		}
 		baseVecs, err = m.encoder.Encode(ctx, basePath, encodeItems)
 		if err != nil {
 			return nil, fmt.Errorf("encode base: %w", err)
+		}
+		if adapterPath != "" && adapterPath != candPath {
+			fp32Vecs, _ = m.encoder.Encode(ctx, adapterPath, encodeItems)
 		}
 	}
 
@@ -130,6 +151,8 @@ func (m *Module) handleEvalRetrieval(ctx context.Context, req ports.ActionReques
 		Diagnostic:      callerVectors,
 		StubJudge:       stubRun,
 		BaseModelID:     basePath,
+		Quant:           quant,
+		ArtifactSHA256:  artifactHash,
 	}
 	if len(baseVecs) > 0 {
 		base := evalVectors(held, corpus, baseVecs, k)
@@ -138,8 +161,22 @@ func (m *Module) handleEvalRetrieval(ctx context.Context, req ports.ActionReques
 		summary.BaseNDCG10 = base.NDCG10
 		summary.BeatsBase = retrieval.Beats(cand, base, threshold)
 	}
+	q8OK := true
+	if len(fp32Vecs) > 0 {
+		fp := evalVectors(held, corpus, fp32Vecs, k)
+		summary.FP32MRR10 = fp.MRR10
+		summary.FP32RecallAtK = fp.RecallAtK
+		summary.FP32NDCG10 = fp.NDCG10
+		summary.Q8DeltaMRR = fp.MRR10 - cand.MRR10
+		summary.Q8DeltaRecall = fp.RecallAtK - cand.RecallAtK
+		summary.Q8DeltaNDCG = fp.NDCG10 - cand.NDCG10
+		q8OK = summary.Q8DeltaMRR <= q8Limit && summary.Q8DeltaRecall <= q8Limit && summary.Q8DeltaNDCG <= q8Limit
+		summary.Q8RegressionOK = q8OK
+	} else if !callerVectors {
+		summary.Q8RegressionOK = true
+	}
 	promotable := !callerVectors && !callerThreshold && !stubRun
-	summary.Passed = promotable && summary.BeatsBase
+	summary.Passed = promotable && summary.BeatsBase && q8OK
 
 	suiteID, err := m.ensureRetrievalSuite(ctx, req.Principal, req.DatasetID)
 	if err != nil {
@@ -179,6 +216,18 @@ func (m *Module) handleEvalRetrieval(ctx context.Context, req ports.ActionReques
 		"metrics":      cand,
 		"diagnostic":   summary.Diagnostic,
 	}, nil
+}
+
+func retrievalCandidatePath(artifactPath, quant string) string {
+	art := strings.TrimSpace(artifactPath)
+	if art == "" {
+		return ""
+	}
+	low := strings.ToLower(art)
+	if strings.HasSuffix(low, ".gguf") || quant == "gguf_q8_0" {
+		return art
+	}
+	return ""
 }
 
 func retrievalRecipe(ctx context.Context, m *Module, p domain.Principal, datasetID string, model domain.Record) (Recipe, error) {

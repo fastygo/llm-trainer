@@ -1,8 +1,8 @@
 {
-  "name": "tiny-random-Qwen2-LoRA-CPU",
+  "name": "SmolLM2-135M-Instruct-LoRA-CPU",
   "recipe": {
     "preset": "smoke",
-    "baseModel": "hf-internal-testing/tiny-random-Qwen2ForCausalLM",
+    "baseModel": "HuggingFaceTB/SmolLM2-135M-Instruct",
     "method": "lora",
     "loraR": 4,
     "loraAlpha": 8,
@@ -22,5 +22,5 @@
     "keys": ["loss", "steps", "artifactPath", "quant"]
   },
   "recorded": null,
-  "notes": "Job test uses LLMTRAINER_STUB=1. Job cpu-smoke runs the real tiny-random Qwen2 cycle. Record a local pass here if you need a frozen metrics snapshot."
+  "notes": "Job test uses LLMTRAINER_STUB=1. Job cpu-smoke snapshots HuggingFaceTB/SmolLM2-135M-Instruct @ 12fd25f and runs the real cycle through llama.cpp GGUF Q8_0. Record a local pass here if you need a frozen metrics snapshot."
 }

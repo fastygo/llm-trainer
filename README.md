@@ -53,7 +53,7 @@ LLMTRAINER_STUB=1 PYTHONPATH=worker python3 -m llm_trainer_worker \
   --base-url http://127.0.0.1:8080 --dataset trainer --once
 ```
 
-`scripts/smoke.sh` runs the same loop locally. Real tiny-random Qwen2 TRL LoRA: [docs/cpu-smoke.md](docs/cpu-smoke.md).
+`scripts/smoke.sh` runs the same loop locally. Real SmolLM2-135M-Instruct TRL LoRA: [docs/cpu-smoke.md](docs/cpu-smoke.md).
 
 ### MCP
 
@@ -82,7 +82,7 @@ Every assistant turn must carry a generator on the allow-list:
 
 Import **rejects** any record whose answer provenance is a frontier model (Claude, GPT/OpenAI APIs, Gemini, Grok), even if `training_allowed` is true. `testdata/forbidden.jsonl` is the fixture.
 
-Base models: [docs/base-models.md](docs/base-models.md). Fine-tunes stay at or under 8B total parameters (`train_base`). Medium models (Nemo 12B, Gemma 4 12B/26B-A4B/31B, Mistral Large 3) are generator/judge/example_synth only. `trainer.models.bases` is the catalog.
+Base models: [docs/base-models.md](docs/base-models.md). Fine-tunes stay at or under 8B total parameters (`train_base`). Medium models (Nemo 12B, Gemma 4 12B/26B-A4B/31B, Mistral Large 3) are generator/judge/example_synth only. `trainer.models.bases` is the catalog (`ggufConvert` flags llama.cpp Q8_0 support). LoRA recipes: [docs/lora-recipes.md](docs/lora-recipes.md). Embeddings export GGUF Q8_0 as the primary artifact (ONNX secondary).
 
 ## Spend approval (hard rule)
 
@@ -96,7 +96,7 @@ Import requires consent purpose `llm_training`, anonymization other than `none`,
 
 ## Bundle
 
-`trainer.bundles.create` writes a zip: `MANIFEST.json`, `recipe.json`, `harness.json`, dataset JSONL, eval suite, and streamed weights. Missing weights fail the bundle. Real GGUF Q8_0 conversion needs `LLAMA_CPP_DIR` (`convert_hf_to_gguf.py` + `llama-quantize` in the root, `build/bin`, or `bin`); otherwise export fails closed instead of labelling F16 as Q8_0.
+`trainer.bundles.create` writes a zip: `MANIFEST.json`, `recipe.json`, `indexing_recipe.json` (embeddings: `artifactSha256` + `quant`), `harness.json`, dataset JSONL, eval suite, and streamed weights. Missing weights fail the bundle. Real GGUF Q8_0 conversion needs `LLAMA_CPP_DIR` (`convert_hf_to_gguf.py` + `llama-quantize` in the root, `build/bin`, or `bin`); otherwise export fails closed instead of labelling F16 as Q8_0. CI installs llama.cpp.
 
 ## Configuration
 

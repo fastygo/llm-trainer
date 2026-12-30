@@ -60,6 +60,8 @@ type Entry struct {
 	Roles            []string `json:"roles"`
 	ExportQuant      string   `json:"exportQuant,omitempty"`
 	LicenseNote      string   `json:"licenseNote,omitempty"`
+	GgufConvert      bool     `json:"ggufConvert"`
+	GgufConvertNote  string   `json:"ggufConvertNote,omitempty"`
 }
 
 // HasRole reports whether e lists role.
@@ -95,7 +97,7 @@ func mediumRoles() []string {
 
 // Catalog is the seeded GoDudY model list.
 func Catalog() []Entry {
-	return []Entry{
+	rows := []Entry{
 		{
 			ID:             "qwen3-1.7b",
 			HFRepo:         "Qwen/Qwen3-1.7B",
@@ -254,13 +256,13 @@ func Catalog() []Entry {
 			Roles:          mediumRoles(),
 		},
 		{
-			ID:             "smoke-qwen2",
-			HFRepo:         "hf-internal-testing/tiny-random-Qwen2ForCausalLM",
+			ID:             "smoke-smollm2",
+			HFRepo:         "HuggingFaceTB/SmolLM2-135M-Instruct",
 			License:        "Apache-2.0",
-			ParamsB:        0,
-			ContextTokens:  64,
-			ChatTemplate:   "qwen",
-			ProvenanceNote: "CPU smoke SFT/DPO only. Not a production GoDudY base.",
+			ParamsB:        0.135,
+			ContextTokens:  8192,
+			ChatTemplate:   "chatml",
+			ProvenanceNote: "CPU smoke SFT/DPO only. Pinned revision 12fd25f77366fa6b3b4b768ec3050bf629380bac. Llama-arch Instruct that llama.cpp convert_hf_to_gguf.py supports (hf-internal-testing/tiny-random-Qwen2ForCausalLM is not convertible: unknown BPE pre-tokenizer and no tokenizer.model). Not a production GoDudY base.",
 			Allowed:        true,
 			Trainable:      true,
 			Kind:           KindSmoke,
@@ -268,20 +270,42 @@ func Catalog() []Entry {
 			ExportQuant:    "gguf_q8_0",
 		},
 		{
-			ID:             "smoke-bert-tiny",
-			HFRepo:         "prajjwal1/bert-tiny",
+			ID:             "smoke-minilm",
+			HFRepo:         "sentence-transformers/all-MiniLM-L6-v2",
 			License:        "Apache-2.0",
-			ParamsB:        0.004,
-			ContextTokens:  64,
+			ParamsB:        0.022,
+			ContextTokens:  256,
 			ChatTemplate:   "",
-			ProvenanceNote: "CPU smoke embedding only. CI may materialize a local tiny BERT directory.",
+			ProvenanceNote: "CPU smoke embedding only. MiniLM-L6 BERT-family checkpoint that llama.cpp convert_hf_to_gguf.py supports (prajjwal1/bert-tiny is not convertible: BPE pre-tokenizer). Primary artifact is GGUF Q8_0 via llama.cpp convert (embedding mode); ONNX is optional/secondary.",
 			Allowed:        true,
 			Trainable:      true,
 			Kind:           KindSmoke,
 			Roles:          trainRoles(),
-			ExportQuant:    "onnx",
+			ExportQuant:    "gguf_q8_0",
 		},
 	}
+	return flagGgufConvert(rows)
+}
+
+func flagGgufConvert(rows []Entry) []Entry {
+	out := make([]Entry, len(rows))
+	copy(out, rows)
+	for i := range out {
+		switch out[i].ID {
+		case "muse-glimmer":
+			out[i].GgufConvert = false
+			out[i].GgufConvertNote = "not a Hugging Face weight checkpoint; llama.cpp convert_hf_to_gguf.py does not apply"
+		case "smoke-minilm":
+			out[i].GgufConvert = true
+			out[i].ExportQuant = "gguf_q8_0"
+		default:
+			out[i].GgufConvert = true
+			if out[i].ExportQuant == "" || out[i].ExportQuant == "onnx" {
+				out[i].ExportQuant = "gguf_q8_0"
+			}
+		}
+	}
+	return out
 }
 
 // Denylist is checked before the allow catalog.
@@ -375,6 +399,49 @@ func CheckTraining(name, preset string) Verdict {
 		return Verdict{OK: true, Status: "allowed", Reason: "smoke preset local materialization"}
 	}
 	return Verdict{Status: "unknown", Reason: fmt.Sprintf("base model %q is not in the allowed catalog", n)}
+}
+
+const (
+	ggufUnsupportedFmt = "catalog entry %q is not flagged ggufConvert; Q8_0 GGUF export via llama.cpp convert is refused: %s"
+	ggufUnknownFmt     = "base %q is not in the catalog; cannot confirm llama.cpp GGUF convert support for the Q8_0 path"
+	ggufDefaultNote    = "llama.cpp convert_hf_to_gguf.py does not support this architecture"
+)
+
+// CheckGgufConvert is the Q8_0 export gate. Unsupported catalog entries are
+// refused with a reason. The smoke preset may use a local materialized path.
+func CheckGgufConvert(name, preset string) Verdict {
+	n := stripHF(strings.TrimSpace(name))
+	if n == "" {
+		return Verdict{Status: "unknown", Reason: "baseModel is required to confirm llama.cpp GGUF convert support"}
+	}
+	if d := matchDenial(n); d != nil {
+		return Verdict{Status: "denied", Reason: d.Reason, Denial: d}
+	}
+	if e := Lookup(n); e != nil {
+		return GgufConvertVerdict(*e)
+	}
+	if strings.EqualFold(strings.TrimSpace(preset), "smoke") {
+		return Verdict{OK: true, Status: "allowed", Reason: "smoke preset local materialization; llama.cpp convert is required in CI"}
+	}
+	return Verdict{Status: "unknown", Reason: fmt.Sprintf(ggufUnknownFmt, n)}
+}
+
+// GgufConvertVerdict reports whether e may take the llama.cpp Q8_0 path.
+func GgufConvertVerdict(e Entry) Verdict {
+	if e.GgufConvert {
+		cp := e
+		return Verdict{OK: true, Status: "allowed", Entry: &cp}
+	}
+	note := e.GgufConvertNote
+	if note == "" {
+		note = ggufDefaultNote
+	}
+	cp := e
+	return Verdict{
+		Status: "denied",
+		Reason: fmt.Sprintf(ggufUnsupportedFmt, e.ID, note),
+		Entry:  &cp,
+	}
 }
 
 // CheckRole accepts autonomous-mode specials (self/human/gigachat/…) or a

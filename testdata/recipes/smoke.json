@@ -1,6 +1,6 @@
 {
   "preset": "smoke",
-  "baseModel": "hf-internal-testing/tiny-random-Qwen2ForCausalLM",
+  "baseModel": "HuggingFaceTB/SmolLM2-135M-Instruct",
   "method": "lora",
   "loraR": 4,
   "loraAlpha": 8,
@@ -11,5 +11,7 @@
   "maxSeqLen": 64,
   "precision": "fp32",
   "device": "cpu",
-  "stub": false
+  "stub": false,
+  "exportQuant": "gguf_q8_0",
+  "assistantOnlyLoss": true
 }

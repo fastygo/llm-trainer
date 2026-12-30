@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CPU embedding smoke: train tiny BERT, trainer-encoded eval vs base, export, bundle.
+"""CPU embedding smoke: train MiniLM-L6, trainer-encoded eval vs base, export, bundle.
 
 Promote runs only when the trainer-computed retrieval eval beats the base model.
 A miss refuses promote; export and bundle still run. No constructed arenas.
@@ -72,7 +72,7 @@ def worker_once() -> None:
 
 def main() -> None:
     if not SMOKE_MODEL:
-        raise SystemExit("LLMTRAINER_SMOKE_MODEL must point at the tiny BERT directory")
+        raise SystemExit("LLMTRAINER_SMOKE_MODEL must point at the MiniLM snapshot directory")
     mined = action("trainer.datasets.mine_hard_negatives", {"datasetId": TRAINING_DS, "k": 2, "method": "bm25"})
     assert mined.get("versionId"), mined
 
@@ -129,14 +129,25 @@ def main() -> None:
     model = req("GET", f"/api/v1/datasets/{DS}/collections/models/records/{model_id}")
     model_data = model.get("data") or model
     artifact = str(model_data.get("artifactPath") or data.get("artifactPath") or "")
+    quant = str(model_data.get("quant") or metrics.get("quant") or "")
+    assert quant == "gguf_q8_0", {"quant": quant, "metrics": metrics, "model": model_data}
     exported = action("trainer.exports.create", {
         "modelId": model_id,
         "path": artifact,
         "status": "succeeded" if artifact else "failed",
-        "format": "onnx",
+        "format": "gguf_q8_0",
     })
     export_id = exported["record"]["id"]
-    assert (exported.get("record") or {}).get("data", {}).get("format") == "onnx", exported
+    assert (exported.get("record") or {}).get("data", {}).get("format") == "gguf_q8_0", exported
+    reidx = action("trainer.models.reindex", {
+        "modelId": model_id,
+        "backend": "pgvector",
+        "collection": "godudy_pages",
+        "points": [],
+    })
+    irecipe = reidx.get("recipe") or {}
+    assert irecipe.get("quant") == "gguf_q8_0", reidx
+    assert irecipe.get("artifactSha256"), reidx
     bundled = action("trainer.bundles.create", {
         "name": "cpu-embedding",
         "modelId": model_id,
@@ -148,6 +159,7 @@ def main() -> None:
     print("cpu embedding cycle ok", json.dumps({
         "run": run_id, "model": model_id, "export": export_id,
         "passed": arena.get("passed"), "promoted": promoted,
+        "artifactSha256": irecipe.get("artifactSha256"),
     }))
 
 

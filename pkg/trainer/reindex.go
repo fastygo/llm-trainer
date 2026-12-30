@@ -53,6 +53,21 @@ func (m *Module) handleModelReindex(ctx context.Context, req ports.ActionRequest
 		recipe.Dimension = in.Dimension
 	}
 	recipe.VectorBackend = backend
+	if recipe.Quant == "" {
+		recipe.Quant = "gguf_q8_0"
+	}
+	if recipe.ArtifactSHA256 == "" {
+		return nil, fmt.Errorf("%w: indexing recipe requires artifactSha256 of the Q8_0 GGUF used for query serving", domain.ErrValidation)
+	}
+	if last, ok := model.Data["lastReindex"].(map[string]any); ok {
+		existing := reindex.IndexingRecipe{
+			ArtifactSHA256: asString(last["artifactSha256"]),
+			Quant:          asString(last["quant"]),
+		}
+		if err := reindex.CheckArtifactMatch(existing, recipe); err != nil {
+			return nil, fmt.Errorf("%w: %s", domain.ErrValidation, err.Error())
+		}
+	}
 	col := in.Collection
 	if col == "" {
 		col = "godudy"
@@ -69,7 +84,10 @@ func (m *Module) handleModelReindex(ctx context.Context, req ports.ActionRequest
 		return nil, err
 	}
 	if _, err := m.svc.PatchRecord(ctx, req.Principal, req.DatasetID, ColModels, model.ID, map[string]any{
-		"lastReindex": map[string]any{"backend": res.Backend, "collection": res.Collection, "upserted": res.Upserted},
+		"lastReindex": map[string]any{
+			"backend": res.Backend, "collection": res.Collection, "upserted": res.Upserted,
+			"artifactSha256": recipe.ArtifactSHA256, "quant": recipe.Quant,
+		},
 	}, model.Version); err != nil {
 		return nil, err
 	}

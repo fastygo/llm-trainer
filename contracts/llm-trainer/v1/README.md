@@ -12,7 +12,8 @@ parallel hand-written copy of the field rules.
 | `sft.schema.json` | Type entry that `$ref`s `#/$defs/sftRecord` |
 | `dpo.schema.json` | Type entry that `$ref`s `#/$defs/dpoRecord` |
 | `retrieval.schema.json` | Type entry that `$ref`s `#/$defs/retrievalRecord` |
-| `SHA256SUMS` | SHA-256 pin of the six schema files (`scripts/hash-contracts.sh`) |
+| `recipe.schema.json` | LoRA/MNRL training recipe (`exportQuant` is `gguf_q8_0` only) |
+| `SHA256SUMS` | SHA-256 pin of the schema files (`scripts/hash-contracts.sh`) |
 
 Every record must set `"contract": "llm-trainer/v1"`. Unknown or missing values
 are rejected. Mandatory consent (`llm_training`), anonymization (not `none`),

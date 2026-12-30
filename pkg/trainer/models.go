@@ -73,24 +73,31 @@ func (m *Module) handleExportCreate(ctx context.Context, req ports.ActionRequest
 		return nil, err
 	}
 	format := strings.ToLower(strings.TrimSpace(in.Format))
-	embedding := false
+	var run domain.Record
 	if runID := asString(model.Data["runId"]); runID != "" {
-		if run, rerr := m.svc.GetRecord(ctx, req.Principal, req.DatasetID, ColRuns, runID); rerr == nil {
-			embedding = asString(run.Data["type"]) == RunEmbedding
+		if rec, rerr := m.svc.GetRecord(ctx, req.Principal, req.DatasetID, ColRuns, runID); rerr == nil {
+			run = rec
 		}
 	}
 	if format == "" {
-		if embedding {
-			format = "onnx"
-		} else {
-			format = "gguf_q8_0"
-		}
-	}
-	if embedding && format == "gguf_q8_0" {
-		return nil, fmt.Errorf("%w: GGUF export is not supported for embedding models; use format onnx", domain.ErrValidation)
+		format = "gguf_q8_0"
 	}
 	if format != "onnx" && format != "gguf_q8_0" {
-		return nil, fmt.Errorf("%w: format must be onnx or gguf_q8_0", domain.ErrValidation)
+		return nil, fmt.Errorf("%w: format must be gguf_q8_0 (primary) or onnx (optional/secondary embeddings)", domain.ErrValidation)
+	}
+	if format == "gguf_q8_0" {
+		base, preset := asString(model.Data["baseModel"]), ""
+		raw, _ := json.Marshal(run.Data["recipe"])
+		var rec Recipe
+		if json.Unmarshal(raw, &rec) == nil {
+			if rec.BaseModel != "" {
+				base = rec.BaseModel
+			}
+			preset = rec.Preset
+		}
+		if err := gateGgufConvert(base, preset); err != nil {
+			return nil, err
+		}
 	}
 	st := in.Status
 	if st == "" {

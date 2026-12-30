@@ -1,9 +1,12 @@
 # Pinned extras for a real (non-stub) CPU training pass.
-# tiny-random-Qwen2ForCausalLM, a few TRL steps, no GPU.
+# SmolLM2-135M-Instruct CPU smoke, a few TRL steps, no GPU.
 # Torch CPU wheels come from the extra index.
 #
 # llama.cpp is not a pip package: set LLAMA_CPP_DIR to a checkout that
 # contains convert_hf_to_gguf.py and llama-quantize for GGUF Q8_0.
+# convert_hf_to_gguf.py also needs sentencepiece, gguf, and protobuf.
+# Do not install llama.cpp's full convert requirements file: it upgrades
+# torch/transformers past these pins and breaks accelerate 1.2.1.
 
 --extra-index-url https://download.pytorch.org/whl/cpu
 torch==2.5.1
@@ -11,5 +14,9 @@ transformers==4.47.1
 datasets==3.2.0
 accelerate==1.2.1
 peft==0.14.0
+# 0.13 has no SFTConfig.completion_only_loss; worker masks prompt labels=-100.
 trl==0.13.0
 sentence-transformers==3.3.1
+sentencepiece==0.2.0
+gguf==0.10.0
+protobuf==5.29.3

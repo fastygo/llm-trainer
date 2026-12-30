@@ -21,12 +21,20 @@ func (m *Module) handleModelsBases(_ context.Context, _ ports.ActionRequest) (an
 		"roles":                []string{basemodel.RoleTrainBase, basemodel.RoleGenerator, basemodel.RoleJudge, basemodel.RoleExampleSynth},
 		"maxTrainableParamsB":  basemodel.MaxTrainableParamsB,
 		"defaultTrainableHint": "target ~1.7B (Qwen3-1.7B); hard cap 8B total parameters including embeddings",
-		"note":                 "Small models carry train_base. Medium models (Nemo 12B, Gemma 4 12B/26B-A4B/31B, Mistral Large 3) carry generator+judge+example_synth only. Vikhr-Nemo and Saiga Nemo are denied (GPT-4-Turbo answers / Claude Sonnet labels).",
+		"note":                 "Small models carry train_base. Medium models (Nemo 12B, Gemma 4 12B/26B-A4B/31B, Mistral Large 3) carry generator+judge+example_synth only. Vikhr-Nemo and Saiga Nemo are denied (GPT-4-Turbo answers / Claude Sonnet labels). ggufConvert flags llama.cpp Q8_0 convert support; unsupported bases are refused on the Q8_0 path.",
 	}, nil
 }
 
 func gateBaseModel(recipe Recipe) error {
 	v := basemodel.CheckTraining(recipe.BaseModel, recipe.Preset)
+	if v.OK {
+		return nil
+	}
+	return fmt.Errorf("%w: %s", domain.ErrValidation, v.Reason)
+}
+
+func gateGgufConvert(base, preset string) error {
+	v := basemodel.CheckGgufConvert(base, preset)
 	if v.OK {
 		return nil
 	}

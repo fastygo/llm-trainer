@@ -5,7 +5,8 @@ from __future__ import annotations
 import os
 from typing import Any
 
-SMOKE_BASE_MODEL = "hf-internal-testing/tiny-random-Qwen2ForCausalLM"
+SMOKE_BASE_MODEL = "HuggingFaceTB/SmolLM2-135M-Instruct"
+SMOKE_BASE_REVISION = "12fd25f77366fa6b3b4b768ec3050bf629380bac"
 
 SMOKE_RECIPE: dict[str, Any] = {
     "preset": "smoke",
@@ -21,9 +22,11 @@ SMOKE_RECIPE: dict[str, Any] = {
     "precision": "fp32",
     "device": "cpu",
     "stub": False,
+    "exportQuant": "gguf_q8_0",
+    "assistantOnlyLoss": True,
 }
 
-SMOKE_EMBEDDING_BASE_MODEL = "prajjwal1/bert-tiny"
+SMOKE_EMBEDDING_BASE_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 
 SMOKE_EMBEDDING_RECIPE: dict[str, Any] = {
     "preset": "smoke",
@@ -39,6 +42,7 @@ SMOKE_EMBEDDING_RECIPE: dict[str, Any] = {
     "pooling": "mean",
     "normalize": True,
     "stub": False,
+    "exportQuant": "gguf_q8_0",
 }
 
 

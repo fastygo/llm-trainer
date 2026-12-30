@@ -98,6 +98,7 @@ def run_once(client: TrainerClient, artifacts: Path, worker_id: str | None = Non
             adapter_path=str(metrics.get("adapterPath") or ""),
             actual_seconds=max(elapsed, 1),
             quant=str(metrics.get("quant") or "gguf_q8_0"),
+            artifact_sha256=str(metrics.get("artifactSha256") or ""),
             worker_id=wid,
             lease_token=lease_token,
         )

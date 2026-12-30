@@ -24,9 +24,34 @@ type IndexingRecipe struct {
 	Pooling       string `json:"pooling"`
 	ChunkSize     int    `json:"chunkSize"`
 	ChunkOverlap  int    `json:"chunkOverlap"`
-	QueryPrefix   string `json:"queryPrefix"`
-	PassagePrefix string `json:"passagePrefix"`
-	VectorBackend string `json:"vectorBackend,omitempty"`
+	QueryPrefix      string `json:"queryPrefix"`
+	PassagePrefix    string `json:"passagePrefix"`
+	VectorBackend    string `json:"vectorBackend,omitempty"`
+	ArtifactSHA256   string `json:"artifactSha256,omitempty"`
+	Quant            string `json:"quant,omitempty"`
+}
+
+// CollectionMeta is stored next to vectors so a later reindex cannot mix artifacts.
+type CollectionMeta struct {
+	ArtifactSHA256 string `json:"artifactSha256"`
+	Quant          string `json:"quant"`
+}
+
+// CheckArtifactMatch refuses mixing vectors from different Q8_0 artifacts.
+func CheckArtifactMatch(existing, incoming IndexingRecipe) error {
+	if existing.ArtifactSHA256 == "" && existing.Quant == "" {
+		return nil
+	}
+	if incoming.ArtifactSHA256 == "" && incoming.Quant == "" {
+		return fmt.Errorf("refuse mixing vectors: index already has artifact %s (%s) but incoming recipe has no artifact hash/quant", existing.ArtifactSHA256, existing.Quant)
+	}
+	if existing.ArtifactSHA256 != "" && incoming.ArtifactSHA256 != "" && existing.ArtifactSHA256 != incoming.ArtifactSHA256 {
+		return fmt.Errorf("refuse mixing vectors: index artifact %s (%s) vs incoming %s (%s)", existing.ArtifactSHA256, existing.Quant, incoming.ArtifactSHA256, incoming.Quant)
+	}
+	if existing.Quant != "" && incoming.Quant != "" && existing.Quant != incoming.Quant {
+		return fmt.Errorf("refuse mixing vectors: index quant %s vs incoming %s (artifact %s)", existing.Quant, incoming.Quant, incoming.ArtifactSHA256)
+	}
+	return nil
 }
 
 // Point is one vector to upsert.
@@ -65,6 +90,7 @@ type Memory struct {
 	mu    sync.Mutex
 	Calls []Spec
 	Last  map[string][]Point
+	Meta  map[string]CollectionMeta
 	Fail  error
 }
 
@@ -76,6 +102,18 @@ func (m *Memory) Reindex(_ context.Context, spec Spec) (Result, error) {
 	m.Calls = append(m.Calls, spec)
 	if m.Fail != nil {
 		return Result{}, m.Fail
+	}
+	if m.Meta == nil {
+		m.Meta = map[string]CollectionMeta{}
+	}
+	if prev, ok := m.Meta[spec.Collection]; ok {
+		existing := IndexingRecipe{ArtifactSHA256: prev.ArtifactSHA256, Quant: prev.Quant}
+		if err := CheckArtifactMatch(existing, spec.Recipe); err != nil {
+			return Result{}, err
+		}
+	}
+	if spec.Recipe.ArtifactSHA256 != "" || spec.Recipe.Quant != "" {
+		m.Meta[spec.Collection] = CollectionMeta{ArtifactSHA256: spec.Recipe.ArtifactSHA256, Quant: spec.Recipe.Quant}
 	}
 	if m.Last == nil {
 		m.Last = map[string][]Point{}

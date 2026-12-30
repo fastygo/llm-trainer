@@ -3,11 +3,33 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
-from .export import convert_to_gguf_q8_0, write_stub_gguf
+from .export import convert_to_gguf_q8_0, sha256_file, write_stub_gguf, write_stub_onnx
+from .sft_mask import (
+    MASK_ID,
+    filter_ctor_kwargs,
+    split_prompt_completion,
+    tokenize_prompt_completion,
+)
 from .recipes import is_stub
+
+# Sidecars convert_hf_to_gguf.py may need that tok.save_pretrained can omit
+# (especially tokenizer.model on SentencePiece models).
+TOKENIZER_SIDECARS = (
+    "tokenizer.model",
+    "tokenizer.json",
+    "tokenizer_config.json",
+    "vocab.json",
+    "merges.txt",
+    "special_tokens_map.json",
+    "added_tokens.json",
+    "chat_template.jinja",
+    "chat_template.json",
+    "generation_config.json",
+)
 
 
 def peft_adapter_load_kwargs() -> dict[str, Any]:
@@ -66,7 +88,12 @@ def context_text(context: Any) -> str:
     return "\n".join(b for b in bits if b.strip())
 
 
-def format_chat_prompt(messages: list[dict[str, Any]] | None, context: Any = None, tokenizer: Any = None) -> str:
+def format_chat_prompt(
+    messages: list[dict[str, Any]] | None,
+    context: Any = None,
+    tokenizer: Any = None,
+    add_generation_prompt: bool = False,
+) -> str:
     """Build a training prompt with optional RAG context and the model's chat template."""
     rag = context_text(context)
     turns: list[dict[str, str]] = []
@@ -82,11 +109,22 @@ def format_chat_prompt(messages: list[dict[str, Any]] | None, context: Any = Non
         if not injected:
             turns.insert(0, {"role": "system", "content": "Use the following context when it is relevant.\n" + rag})
     if tokenizer is not None and hasattr(tokenizer, "apply_chat_template"):
+        saved = getattr(tokenizer, "model_max_length", None)
         try:
-            return tokenizer.apply_chat_template(turns, tokenize=False, add_generation_prompt=False)
+            # Formatting must not warn/fail on model_max_length; training truncates to maxSeqLen.
+            tokenizer.model_max_length = 10**9
+            return tokenizer.apply_chat_template(
+                turns, tokenize=False, add_generation_prompt=add_generation_prompt,
+            )
         except Exception:  # noqa: BLE001 — fall back to a plain role: content transcript
             pass
-    return "\n".join(f"{t['role']}: {t['content']}" for t in turns if t["content"].strip())
+        finally:
+            if saved is not None:
+                tokenizer.model_max_length = saved
+    text = "\n".join(f"{t['role']}: {t['content']}" for t in turns if t["content"].strip())
+    if add_generation_prompt:
+        text = text + "\nassistant: "
+    return text
 
 
 def run_training(
@@ -111,19 +149,18 @@ def run_training(
         adapter_dir.mkdir(parents=True, exist_ok=True)
         (adapter_dir / "stub.txt").write_text("stub adapter\n", encoding="utf-8")
         if run_type == "embedding":
-            from .export import GGUF_EMBEDDING_UNSUPPORTED, write_stub_onnx
-
+            write_stub_gguf(gguf_path, f"stub embedding {recipe.get('baseModel', '')}")
             onnx_path = write_stub_onnx(out_dir / "model.onnx", f"stub embedding {recipe.get('baseModel', '')}")
-            (adapter_dir / "GGUF_UNSUPPORTED.txt").write_text(GGUF_EMBEDDING_UNSUPPORTED + "\n", encoding="utf-8")
             return {
                 "loss": 0.0,
                 "steps": int(recipe.get("maxSteps") or 1),
                 "stub": True,
-                "artifactPath": str(onnx_path),
+                "artifactPath": str(gguf_path),
                 "adapterPath": str(adapter_dir),
-                "quant": "onnx",
+                "quant": "gguf_q8_0",
+                "artifactSha256": sha256_file(gguf_path),
+                "onnxPath": str(onnx_path),
                 "method": "mnrl",
-                "gguf": GGUF_EMBEDDING_UNSUPPORTED,
             }
         write_stub_gguf(gguf_path, f"stub {run_type} {recipe.get('baseModel', '')}")
         return {
@@ -133,6 +170,7 @@ def run_training(
             "artifactPath": str(gguf_path),
             "adapterPath": str(adapter_dir),
             "quant": "gguf_q8_0",
+            "artifactSha256": sha256_file(gguf_path),
         }
 
     if run_type == "embedding":
@@ -161,6 +199,7 @@ def run_training(
         convert_to_gguf_q8_0(merged, gguf_path)
         metrics["artifactPath"] = str(gguf_path)
         metrics["quant"] = "gguf_q8_0"
+        metrics["artifactSha256"] = sha256_file(gguf_path)
     except RuntimeError as exc:
         metrics["exportError"] = str(exc)
     return metrics
@@ -180,7 +219,7 @@ def _train_hf(
         import torch
         from datasets import Dataset
         from peft import LoraConfig, PeftModel, TaskType, get_peft_model
-        from transformers import AutoModelForCausalLM, AutoTokenizer, TrainerCallback
+        from transformers import AutoModelForCausalLM, AutoTokenizer, DataCollatorForSeq2Seq, TrainerCallback
         from trl import DPOConfig, DPOTrainer, SFTConfig, SFTTrainer
     except ImportError as exc:
         raise RuntimeError(
@@ -198,9 +237,14 @@ def _train_hf(
     tok = AutoTokenizer.from_pretrained(base, trust_remote_code=True)
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token or tok.unk_token
+    orig_max_len = getattr(tok, "model_max_length", None)
     model = AutoModelForCausalLM.from_pretrained(base, torch_dtype=dtype, trust_remote_code=True)
     pos = int(getattr(model.config, "max_position_embeddings", 0) or 0)
-    tok.model_max_length = max(int(getattr(tok, "model_max_length", 0) or 0), max_seq * 2, pos, max_seq)
+    if pos > 0:
+        max_seq = min(max_seq, pos)
+    # Do not persist tok.model_max_length = max_seq: convert_hf_to_gguf.py
+    # tokenizes a long BPE probe string and warns (431 > 64). Training truncates
+    # via tokenize_prompt_completion / DPOConfig.max_length.
     if from_adapter and Path(from_adapter).exists():
         model = PeftModel.from_pretrained(model, str(from_adapter), **peft_adapter_load_kwargs())
         model.train()
@@ -215,15 +259,24 @@ def _train_hf(
         )
         model = get_peft_model(model, lora)
 
-    rows = _load_sft_rows(jsonl_path, tok) if run_type == "sft" else _load_dpo_rows(jsonl_path, tok)
+    assistant_only = recipe.get("assistantOnlyLoss", True)
+    rows = _load_sft_rows(jsonl_path, tok, assistant_only=assistant_only) if run_type == "sft" else _load_dpo_rows(jsonl_path, tok)
     if not rows:
         raise RuntimeError("no train-split records; refusing to train on an empty set")
-    ds = Dataset.from_list(rows)
+    tokenized = False
+    if run_type == "sft" and assistant_only:
+        ds = Dataset.from_list(_tokenize_sft_rows(rows, tok, max_seq))
+        tokenized = True
+    else:
+        ds = Dataset.from_list(rows)
     eval_ds = None
     if run_type == "sft" and val_jsonl_path and val_jsonl_path.exists() and val_jsonl_path.read_text(encoding="utf-8").strip():
-        val_rows = _load_sft_rows(val_jsonl_path, tok)
+        val_rows = _load_sft_rows(val_jsonl_path, tok, assistant_only=assistant_only)
         if val_rows:
-            eval_ds = Dataset.from_list(val_rows)
+            if tokenized:
+                eval_ds = Dataset.from_list(_tokenize_sft_rows(val_rows, tok, max_seq))
+            else:
+                eval_ds = Dataset.from_list(val_rows)
     adapter_dir = out_dir / "adapter"
     adapter_dir.mkdir(parents=True, exist_ok=True)
 
@@ -268,38 +321,76 @@ def _train_hf(
             **{k: v for k, v in eval_kwargs.items() if k != "save_strategy"},
         )
         trainer = DPOTrainer(
-            model=model, args=args, train_dataset=ds, eval_dataset=eval_ds,
-            processing_class=tok, callbacks=callbacks or None,
+            **_trainer_init_kwargs(
+                DPOTrainer,
+                model=model, args=args, train_dataset=ds, eval_dataset=eval_ds,
+                processing_class=tok, tokenizer=tok, callbacks=callbacks or None,
+            )
         )
     else:
-        args = SFTConfig(
-            output_dir=str(adapter_dir),
-            max_steps=max_steps,
-            per_device_train_batch_size=1,
-            learning_rate=lr,
-            logging_steps=1,
-            save_strategy=eval_kwargs.get("save_strategy", "no"),
-            report_to=[],
-            bf16=dtype == torch.bfloat16,
-            fp16=False,
-            max_seq_length=max_seq,
-            dataset_text_field="text",
-            **{k: v for k, v in eval_kwargs.items() if k != "save_strategy"},
-        )
+        sft_kwargs: dict[str, Any] = {
+            "output_dir": str(adapter_dir),
+            "max_steps": max_steps,
+            "per_device_train_batch_size": 1,
+            "learning_rate": lr,
+            "logging_steps": 1,
+            "save_strategy": eval_kwargs.get("save_strategy", "no"),
+            "report_to": [],
+            "bf16": dtype == torch.bfloat16,
+            "fp16": False,
+            "max_seq_length": max_seq,
+            "packing": False,
+            "remove_unused_columns": False,
+        }
+        # TRL 0.13 has no completion_only_loss; we pre-tokenize with labels=-100.
+        if not tokenized:
+            sft_kwargs["dataset_text_field"] = "text"
+        sft_kwargs.update({k: v for k, v in eval_kwargs.items() if k != "save_strategy"})
+        args = SFTConfig(**filter_ctor_kwargs(SFTConfig.__init__, sft_kwargs))
+        extra: dict[str, Any] = {}
+        if tokenized:
+            extra["data_collator"] = DataCollatorForSeq2Seq(
+                tokenizer=tok, padding=True, label_pad_token_id=MASK_ID,
+            )
         trainer = SFTTrainer(
-            model=model, args=args, train_dataset=ds, eval_dataset=eval_ds,
-            processing_class=tok, callbacks=callbacks or None,
+            **_trainer_init_kwargs(
+                SFTTrainer,
+                model=model, args=args, train_dataset=ds, eval_dataset=eval_ds,
+                processing_class=tok, tokenizer=tok, callbacks=callbacks or None,
+                **extra,
+            )
         )
 
     trainer.train()
     model.save_pretrained(adapter_dir)
-    tok.save_pretrained(adapter_dir)
+    persist_tokenizer(tok, adapter_dir, base, orig_max_len)
     merged_dir = out_dir / "merged"
     merged_dir.mkdir(parents=True, exist_ok=True)
     merged_model = model.merge_and_unload() if isinstance(model, PeftModel) else model
     merged_model.save_pretrained(merged_dir)
-    tok.save_pretrained(merged_dir)
+    persist_tokenizer(tok, merged_dir, base, orig_max_len)
     return merged_dir, adapter_dir, _metrics_from_trainer(trainer, max_steps)
+
+
+def persist_tokenizer(tok: Any, dest: Path, base: str, orig_max_len: Any = None) -> None:
+    """Save the tokenizer and copy any convert sidecars the trainer omitted.
+
+    Restores the original model_max_length so llama.cpp's BPE probe is not
+    capped at recipe maxSeqLen.
+    """
+    dest.mkdir(parents=True, exist_ok=True)
+    if orig_max_len is not None:
+        tok.model_max_length = orig_max_len
+    tok.save_pretrained(dest)
+    src = Path(base)
+    if not src.is_dir():
+        return
+    for name in TOKENIZER_SIDECARS:
+        sp, dp = src / name, dest / name
+        if not sp.is_file():
+            continue
+        if not dp.exists() or name == "tokenizer.model":
+            shutil.copy2(sp, dp)
 
 
 def _guess_targets(model: Any) -> list[str]:
@@ -336,7 +427,26 @@ def _metrics_from_trainer(trainer: Any, max_steps: int) -> dict[str, Any]:
     return out
 
 
-def _load_sft_rows(path: Path, tokenizer: Any = None) -> list[dict[str, str]]:
+def _trainer_init_kwargs(cls: Any, **kwargs: Any) -> dict[str, Any]:
+    """Pass processing_class (TRL ≥0.12) or tokenizer (older) without unknown kwargs."""
+    params = filter_ctor_kwargs(cls.__init__, kwargs)
+    if "processing_class" in params and "tokenizer" in params:
+        params.pop("tokenizer", None)
+    return params
+
+
+def _tokenize_sft_rows(rows: list[dict[str, str]], tokenizer: Any, max_seq: int) -> list[dict[str, list[int]]]:
+    out: list[dict[str, list[int]]] = []
+    for row in rows:
+        rec = tokenize_prompt_completion(tokenizer, row["prompt"], row["completion"], max_seq)
+        if any(x != MASK_ID for x in rec["labels"]):
+            out.append(rec)
+    if not out:
+        raise RuntimeError("assistant-only SFT produced no completion tokens")
+    return out
+
+
+def _load_sft_rows(path: Path, tokenizer: Any = None, assistant_only: bool = True) -> list[dict[str, str]]:
     rows: list[dict[str, str]] = []
     if not path.exists():
         return rows
@@ -344,7 +454,15 @@ def _load_sft_rows(path: Path, tokenizer: Any = None) -> list[dict[str, str]]:
         if not line.strip():
             continue
         rec = json.loads(line)
-        text = format_chat_prompt(rec.get("messages") or [], rec.get("context"), tokenizer)
+        messages = rec.get("messages") or []
+        if assistant_only:
+            prompt, completion = split_prompt_completion(
+                messages, rec.get("context"), tokenizer, format_chat_prompt,
+            )
+            if prompt.strip() and completion.strip():
+                rows.append({"prompt": prompt, "completion": completion})
+            continue
+        text = format_chat_prompt(messages, rec.get("context"), tokenizer)
         if text.strip():
             rows.append({"text": text})
     return rows

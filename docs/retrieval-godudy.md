@@ -48,22 +48,26 @@ Matryoshka dims from the recipe):
 | BAAI/bge-m3 | MIT | Multi-granularity; good default for mixed languages |
 | intfloat/multilingual-e5-small or base | MIT | Use the documented query/passage prefixes |
 
-CPU smoke in CI uses a **tiny local BERT** (`scripts/make_tiny_bert.py`), not
-these production checkpoints.
+CPU smoke in CI snapshots **all-MiniLM-L6-v2** (`scripts/make_tiny_bert.py`),
+a BERT-family checkpoint llama.cpp `convert_hf_to_gguf.py` supports. It does
+not use `prajjwal1/bert-tiny` (BPE pre-tokenizer is not recognized).
 
 ## How to pick a winner on our eval
 
 1. Import and publish a retrieval dataset version.
 2. `trainer.runs.create` with `type: embedding`, approve, let the worker train.
 3. `trainer.eval.retrieval` — the trainer encodes the held-out split with the
-   candidate adapter and the recipe base model (in-memory cosine: recall@k,
-   MRR@10, nDCG@10). Caller-supplied vectors are diagnostic only and cannot
-   promote. The delta comes from `recipe.promoteThreshold` (default 0.01),
-   never from the eval payload.
+   **Q8_0 GGUF** candidate and the recipe base model (in-memory cosine: recall@k,
+   MRR@10, nDCG@10). It also records the FP32/BF16 vs Q8_0 delta against
+   `recipe.q8RegressionThreshold` (default 0.03). Caller-supplied vectors are
+   diagnostic only and cannot promote. The vs-base delta comes from
+   `recipe.promoteThreshold` (default 0.01), never from the eval payload.
 4. Promote **only** if that trainer-computed eval beats the base on MRR@10
-   without regressing recall/nDCG. Stub embedding runs cannot promote.
-5. Export **ONNX** (GGUF is not supported for embeddings). Bundle includes
-   `indexing_recipe.json`. Owner-approved `trainer.models.reindex` pushes
-   pgvector (then Qdrant) — never from CI.
+   without regressing recall/nDCG, and the Q8_0 regression is within the
+   recipe threshold. Stub embedding runs cannot promote.
+5. Export **GGUF Q8_0** (ONNX is optional/secondary). Bundle includes
+   `indexing_recipe.json` with `artifactSha256` and `quant`. Owner-approved
+   `trainer.models.reindex` pushes pgvector (then Qdrant) using that same
+   artifact and refuses mixed hashes — never from CI.
 
 Human-only holdout rules for generation arenas are unchanged.

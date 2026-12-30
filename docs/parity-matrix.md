@@ -17,6 +17,8 @@ UI is the operator console and panel. Worker-only actions are CLI/REST/MCP only.
 | `trainer.runs.report` | yes | yes | yes | no | no | yes |
 | `trainer.runs.next_queued` | yes | yes | yes | no | no | yes |
 | `trainer.models.bases` | yes | yes | yes | yes | no | no |
+| `trainer.recipes.validate` | yes | yes | yes | yes | no | no |
+| `trainer.recipes.presets` | yes | yes | yes | yes | no | no |
 | `trainer.models.promote` | yes | yes | yes | yes | yes | no |
 | `trainer.models.reindex` | yes | yes | yes | yes | yes | no |
 | `trainer.exports.create` | yes | yes | yes | yes | no | no |
