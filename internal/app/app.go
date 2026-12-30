@@ -14,7 +14,6 @@ import (
 	"github.com/fastygo/core/meta"
 	"github.com/fastygo/core/panel"
 	"github.com/fastygo/llm-trainer/pkg/judge"
-	"github.com/fastygo/llm-trainer/pkg/schema"
 	"github.com/fastygo/llm-trainer/pkg/trainer"
 	"github.com/fastygo/server/pkg/httpapi"
 	"github.com/fastygo/server/pkg/mount"
