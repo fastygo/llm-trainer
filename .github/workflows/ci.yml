@@ -88,8 +88,6 @@ jobs:
     env:
       GOWORK: "off"
       GOPRIVATE: github.com/fastygo
-      HF_HOME: ${{ runner.temp }}/hf
-      TRANSFORMERS_OFFLINE: "0"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -99,6 +97,9 @@ jobs:
         with:
           python-version: "3.12"
       - name: pin and install training extras
+        env:
+          HF_HOME: ${{ runner.temp }}/hf
+          TRANSFORMERS_OFFLINE: "0"
         run: pip install -r worker/requirements-train.txt
       - name: end-to-end CPU cycle
         env:
@@ -106,4 +107,6 @@ jobs:
           LLMTRAINER_OFFLINE: "1"
           LLMTRAINER_DATA: ${{ runner.temp }}/trainer-data
           LLMTRAINER_LISTEN: 127.0.0.1:18080
+          HF_HOME: ${{ runner.temp }}/hf
+          TRANSFORMERS_OFFLINE: "0"
         run: bash scripts/cpu-cycle.sh
