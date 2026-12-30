@@ -21,6 +21,11 @@ type Recipe struct {
 	Stub             bool    `json:"stub"`
 	FromRunID        string  `json:"fromRunId,omitempty"`
 	PromoteThreshold float64 `json:"promoteThreshold,omitempty"`
+	MatryoshkaDims   []int   `json:"matryoshkaDims,omitempty"`
+	QueryPrefix      string  `json:"queryPrefix,omitempty"`
+	PassagePrefix    string  `json:"passagePrefix,omitempty"`
+	Pooling          string  `json:"pooling,omitempty"`
+	Normalize        bool    `json:"normalize"`
 }
 
 // Estimate is a planning figure, not a quote.
@@ -100,7 +105,29 @@ func round2(v float64) float64 {
 	return float64(int(v*100+0.5)) / 100
 }
 
+// SmokeEmbeddingRecipe is the CPU-only embedding fine-tune (MNRL, tiny BERT).
+func SmokeEmbeddingRecipe() Recipe {
+	return Recipe{
+		Preset:       "smoke",
+		BaseModel:    "prajjwal1/bert-tiny",
+		Method:       "mnrl",
+		Epochs:       1,
+		MaxSteps:     3,
+		BatchSize:    2,
+		LearningRate: 2e-5,
+		MaxSeqLen:    64,
+		Precision:    "fp32",
+		Device:       "cpu",
+		Pooling:      "mean",
+		Normalize:    true,
+		Stub:         false,
+	}
+}
+
 func defaultRecipe(in Recipe) Recipe {
+	if in.Method == "mnrl" {
+		return defaultEmbeddingRecipe(in)
+	}
 	if in.Preset == "" && in.BaseModel == "" && in.Device == "" {
 		return SmokeRecipe()
 	}
@@ -152,5 +179,65 @@ func defaultRecipe(in Recipe) Recipe {
 	if in.LoRAAlpha == 0 {
 		in.LoRAAlpha = 32
 	}
+	return in
+}
+
+func defaultEmbeddingRecipe(in Recipe) Recipe {
+	if in.Preset == "" && in.BaseModel == "" && in.Device == "" {
+		return SmokeEmbeddingRecipe()
+	}
+	if in.Preset == "smoke" {
+		s := SmokeEmbeddingRecipe()
+		s.Stub = in.Stub
+		s.FromRunID = in.FromRunID
+		if in.BaseModel != "" {
+			s.BaseModel = in.BaseModel
+		}
+		if in.MaxSteps > 0 {
+			s.MaxSteps = in.MaxSteps
+		}
+		if in.MaxSeqLen > 0 {
+			s.MaxSeqLen = in.MaxSeqLen
+		}
+		if in.Epochs > 0 {
+			s.Epochs = in.Epochs
+		}
+		if in.BatchSize > 0 {
+			s.BatchSize = in.BatchSize
+		}
+		if in.LearningRate > 0 {
+			s.LearningRate = in.LearningRate
+		}
+		if in.PromoteThreshold > 0 {
+			s.PromoteThreshold = in.PromoteThreshold
+		}
+		if len(in.MatryoshkaDims) > 0 {
+			s.MatryoshkaDims = in.MatryoshkaDims
+		}
+		if in.QueryPrefix != "" {
+			s.QueryPrefix = in.QueryPrefix
+		}
+		if in.PassagePrefix != "" {
+			s.PassagePrefix = in.PassagePrefix
+		}
+		if in.Pooling != "" {
+			s.Pooling = in.Pooling
+		}
+		s.Normalize = true
+		if in.Device != "" {
+			s.Device = in.Device
+		}
+		return s
+	}
+	if in.Device == "" {
+		in.Device = "cuda"
+	}
+	if in.Precision == "" {
+		in.Precision = "fp32"
+	}
+	if in.Pooling == "" {
+		in.Pooling = "mean"
+	}
+	in.Method = "mnrl"
 	return in
 }

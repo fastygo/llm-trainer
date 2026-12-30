@@ -124,7 +124,7 @@ const entityModelJSON = `{
       "name": "runs",
       "fields": [
         {"name": "name", "type": "string"},
-        {"name": "type", "type": "enum", "required": true, "options": [{"value": "sft"}, {"value": "dpo"}]},
+        {"name": "type", "type": "enum", "required": true, "options": [{"value": "sft"}, {"value": "dpo"}, {"value": "embedding"}]},
         {"name": "baseModel", "type": "string", "required": true},
         {"name": "datasetId", "type": "string", "required": true},
         {"name": "datasetVersionId", "type": "string"},

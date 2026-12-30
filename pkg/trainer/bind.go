@@ -21,7 +21,7 @@ func (m *Module) Bind(model entity.Model) (ports.ModuleBinding, error) {
 	r.Field(ColRuns, "approvalState", "enum").Values(ColRuns, "approvalState",
 		ApprovalPending, ApprovalApproved, ApprovalRejected)
 	r.Field(ColDatasetItems, "type", "enum").Values(ColDatasetItems, "type",
-		"conversation", "feedback", "sft", "dpo")
+		"conversation", "feedback", "sft", "dpo", "retrieval")
 	if err := r.Err(); err != nil {
 		return ports.ModuleBinding{}, err
 	}

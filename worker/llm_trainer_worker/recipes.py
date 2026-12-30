@@ -23,24 +23,56 @@ SMOKE_RECIPE: dict[str, Any] = {
     "stub": False,
 }
 
+SMOKE_EMBEDDING_BASE_MODEL = "prajjwal1/bert-tiny"
+
+SMOKE_EMBEDDING_RECIPE: dict[str, Any] = {
+    "preset": "smoke",
+    "baseModel": SMOKE_EMBEDDING_BASE_MODEL,
+    "method": "mnrl",
+    "epochs": 1,
+    "maxSteps": 3,
+    "batchSize": 2,
+    "learningRate": 2e-5,
+    "maxSeqLen": 64,
+    "precision": "fp32",
+    "device": "cpu",
+    "pooling": "mean",
+    "normalize": True,
+    "stub": False,
+}
+
 
 def recipe_from_run(record: dict[str, Any]) -> dict[str, Any]:
     data = record.get("data") or record
     recipe = data.get("recipe") or {}
     if not isinstance(recipe, dict):
         recipe = {}
-    out = dict(SMOKE_RECIPE)
+    run_type = str(data.get("type") or "")
+    embedding = run_type == "embedding" or str(recipe.get("method") or "") == "mnrl"
+    base = SMOKE_EMBEDDING_RECIPE if embedding else SMOKE_RECIPE
+    out = dict(base)
     out.update({k: v for k, v in recipe.items() if v not in (None, "", 0)})
     if recipe.get("stub") is True:
         out["stub"] = True
     if recipe.get("preset") == "smoke":
-        for key, value in SMOKE_RECIPE.items():
+        for key, value in base.items():
             out.setdefault(key, value)
         override = (os.environ.get("LLMTRAINER_SMOKE_MODEL") or "").strip()
         if override:
             out["baseModel"] = override
         elif not recipe.get("baseModel"):
-            out["baseModel"] = SMOKE_BASE_MODEL
+            out["baseModel"] = SMOKE_EMBEDDING_BASE_MODEL if embedding else SMOKE_BASE_MODEL
+    if embedding:
+        out.setdefault("method", "mnrl")
+        out.setdefault("pooling", "mean")
+        if "normalize" not in recipe:
+            out["normalize"] = True
+        if recipe.get("matryoshkaDims"):
+            out["matryoshkaDims"] = list(recipe["matryoshkaDims"])
+        if recipe.get("queryPrefix"):
+            out["queryPrefix"] = recipe["queryPrefix"]
+        if recipe.get("passagePrefix"):
+            out["passagePrefix"] = recipe["passagePrefix"]
     return out
 
 

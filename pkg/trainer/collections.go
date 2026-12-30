@@ -43,8 +43,9 @@ const (
 )
 
 const (
-	RunSFT = "sft"
-	RunDPO = "dpo"
+	RunSFT       = "sft"
+	RunDPO       = "dpo"
+	RunEmbedding = "embedding"
 )
 
 const (

@@ -24,8 +24,11 @@ func (m *Module) handleRunCreate(ctx context.Context, req ports.ActionRequest) (
 	if err := json.Unmarshal(req.Input, &in); err != nil {
 		return nil, fmt.Errorf("%w: invalid runs.create payload", domain.ErrValidation)
 	}
-	if in.Type != RunSFT && in.Type != RunDPO {
-		return nil, fmt.Errorf("%w: type must be sft or dpo", domain.ErrValidation)
+	if in.Type != RunSFT && in.Type != RunDPO && in.Type != RunEmbedding {
+		return nil, fmt.Errorf("%w: type must be sft, dpo or embedding", domain.ErrValidation)
+	}
+	if in.Type == RunEmbedding && strings.TrimSpace(in.Recipe.Method) == "" {
+		in.Recipe.Method = "mnrl"
 	}
 	if strings.TrimSpace(in.DatasetID) == "" {
 		return nil, fmt.Errorf("%w: datasetId is required", domain.ErrValidation)
