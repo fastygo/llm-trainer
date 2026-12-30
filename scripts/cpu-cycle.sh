@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Real tiny-random Qwen2 CPU cycle: import, version, SFT, DPO, eval, promote, export, bundle.
+# Real SmolLM2-135M-Instruct CPU cycle: import, version, SFT, DPO, eval, promote, export, bundle.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"

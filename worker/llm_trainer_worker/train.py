@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,21 @@ from .sft_mask import (
     tokenize_prompt_completion,
 )
 from .recipes import is_stub
+
+# Sidecars convert_hf_to_gguf.py may need that tok.save_pretrained can omit
+# (especially tokenizer.model on SentencePiece models).
+TOKENIZER_SIDECARS = (
+    "tokenizer.model",
+    "tokenizer.json",
+    "tokenizer_config.json",
+    "vocab.json",
+    "merges.txt",
+    "special_tokens_map.json",
+    "added_tokens.json",
+    "chat_template.jinja",
+    "chat_template.json",
+    "generation_config.json",
+)
 
 
 def peft_adapter_load_kwargs() -> dict[str, Any]:
@@ -221,11 +237,14 @@ def _train_hf(
     tok = AutoTokenizer.from_pretrained(base, trust_remote_code=True)
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token or tok.unk_token
+    orig_max_len = getattr(tok, "model_max_length", None)
     model = AutoModelForCausalLM.from_pretrained(base, torch_dtype=dtype, trust_remote_code=True)
     pos = int(getattr(model.config, "max_position_embeddings", 0) or 0)
     if pos > 0:
         max_seq = min(max_seq, pos)
-    tok.model_max_length = max_seq
+    # Do not persist tok.model_max_length = max_seq: convert_hf_to_gguf.py
+    # tokenizes a long BPE probe string and warns (431 > 64). Training truncates
+    # via tokenize_prompt_completion / DPOConfig.max_length.
     if from_adapter and Path(from_adapter).exists():
         model = PeftModel.from_pretrained(model, str(from_adapter), **peft_adapter_load_kwargs())
         model.train()
@@ -331,7 +350,7 @@ def _train_hf(
         extra: dict[str, Any] = {}
         if tokenized:
             extra["data_collator"] = DataCollatorForSeq2Seq(
-                tokenizer=tok, padding=True, label_pad_token_id=MASK_ID, max_length=max_seq,
+                tokenizer=tok, padding=True, label_pad_token_id=MASK_ID,
             )
         trainer = SFTTrainer(
             **_trainer_init_kwargs(
@@ -344,13 +363,34 @@ def _train_hf(
 
     trainer.train()
     model.save_pretrained(adapter_dir)
-    tok.save_pretrained(adapter_dir)
+    persist_tokenizer(tok, adapter_dir, base, orig_max_len)
     merged_dir = out_dir / "merged"
     merged_dir.mkdir(parents=True, exist_ok=True)
     merged_model = model.merge_and_unload() if isinstance(model, PeftModel) else model
     merged_model.save_pretrained(merged_dir)
-    tok.save_pretrained(merged_dir)
+    persist_tokenizer(tok, merged_dir, base, orig_max_len)
     return merged_dir, adapter_dir, _metrics_from_trainer(trainer, max_steps)
+
+
+def persist_tokenizer(tok: Any, dest: Path, base: str, orig_max_len: Any = None) -> None:
+    """Save the tokenizer and copy any convert sidecars the trainer omitted.
+
+    Restores the original model_max_length so llama.cpp's BPE probe is not
+    capped at recipe maxSeqLen.
+    """
+    dest.mkdir(parents=True, exist_ok=True)
+    if orig_max_len is not None:
+        tok.model_max_length = orig_max_len
+    tok.save_pretrained(dest)
+    src = Path(base)
+    if not src.is_dir():
+        return
+    for name in TOKENIZER_SIDECARS:
+        sp, dp = src / name, dest / name
+        if not sp.is_file():
+            continue
+        if not dp.exists() or name == "tokenizer.model":
+            shutil.copy2(sp, dp)
 
 
 def _guess_targets(model: Any) -> list[str]:

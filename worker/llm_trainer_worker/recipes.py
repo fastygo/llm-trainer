@@ -5,7 +5,8 @@ from __future__ import annotations
 import os
 from typing import Any
 
-SMOKE_BASE_MODEL = "hf-internal-testing/tiny-random-Qwen2ForCausalLM"
+SMOKE_BASE_MODEL = "HuggingFaceTB/SmolLM2-135M-Instruct"
+SMOKE_BASE_REVISION = "12fd25f77366fa6b3b4b768ec3050bf629380bac"
 
 SMOKE_RECIPE: dict[str, Any] = {
     "preset": "smoke",

@@ -11,7 +11,7 @@ func TestCatalogSeedsGoDudYBases(t *testing.T) {
 	want := []string{
 		"qwen3-1.7b", "gemma-3-4b", "gemma-4-e2b", "gemma-4-e4b", "lfm2-1.2b",
 		"mistral-nemo-12b", "gemma-4-12b", "gemma-4-26b-a4b", "gemma-4-31b",
-		"mistral-large-3", "muse-glimmer", "smoke-qwen2", "smoke-minilm",
+		"mistral-large-3", "muse-glimmer", "smoke-smollm2", "smoke-minilm",
 	}
 	got := map[string]basemodel.Entry{}
 	for _, e := range basemodel.Catalog() {
@@ -102,7 +102,7 @@ func TestCheckTrainingAcceptAtOrUnder8BRejectOversize(t *testing.T) {
 	accept := []string{
 		"Qwen/Qwen3-1.7B", "qwen3-1.7b", "google/gemma-4-E2B-it", "gemma-4-e4b",
 		"google/gemma-4-E4B-it", "google/gemma-3-4b-it", "LiquidAI/LFM2-1.2B",
-		"hf-internal-testing/tiny-random-Qwen2ForCausalLM", "sentence-transformers/all-MiniLM-L6-v2",
+		"HuggingFaceTB/SmolLM2-135M-Instruct", "sentence-transformers/all-MiniLM-L6-v2",
 	}
 	for _, name := range accept {
 		v := basemodel.CheckTraining(name, "")
@@ -134,7 +134,7 @@ func TestCheckTrainingUnknownAndDenied(t *testing.T) {
 	if unk.OK || unk.Status != "unknown" {
 		t.Fatalf("unknown: %+v", unk)
 	}
-	if v := basemodel.CheckTraining("/tmp/tiny-qwen2", "smoke"); !v.OK {
+	if v := basemodel.CheckTraining("/tmp/smollm2", "smoke"); !v.OK {
 		t.Fatalf("smoke local path: %+v", v)
 	}
 	vikhr := basemodel.CheckTraining("Vikhrmodels/Vikhr-Nemo-12B-Instruct-R-21-09-24", "smoke")
@@ -202,7 +202,7 @@ func TestGenerationCandidatesAreGeneratorRoleNotTrainBase(t *testing.T) {
 			t.Errorf("missing generator candidate %s in %v", id, ids)
 		}
 	}
-	if ids["qwen3-1.7b"] || ids["smoke-qwen2"] {
+	if ids["qwen3-1.7b"] || ids["smoke-smollm2"] {
 		t.Fatalf("train_base/smoke must not be generator candidates: %v", ids)
 	}
 

@@ -1,6 +1,6 @@
 {
   "preset": "smoke",
-  "baseModel": "hf-internal-testing/tiny-random-Qwen2ForCausalLM",
+  "baseModel": "HuggingFaceTB/SmolLM2-135M-Instruct",
   "method": "lora",
   "loraR": 4,
   "loraAlpha": 8,

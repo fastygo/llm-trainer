@@ -158,7 +158,7 @@ func Presets() []Preset {
 			Status: "supported",
 			Note:   "CPU smoke SFT. No GPU.",
 			Recipe: map[string]any{
-				"preset": "smoke", "baseModel": "hf-internal-testing/tiny-random-Qwen2ForCausalLM",
+				"preset": "smoke", "baseModel": "HuggingFaceTB/SmolLM2-135M-Instruct",
 				"method": "lora", "loraR": 4, "loraAlpha": 8, "epochs": 1, "maxSteps": 3,
 				"batchSize": 1, "learningRate": 0.0002, "maxSeqLen": 64, "precision": "fp32",
 				"device": "cpu", "exportQuant": "gguf_q8_0", "assistantOnlyLoss": true,

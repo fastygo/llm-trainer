@@ -53,7 +53,7 @@ LLMTRAINER_STUB=1 PYTHONPATH=worker python3 -m llm_trainer_worker \
   --base-url http://127.0.0.1:8080 --dataset trainer --once
 ```
 
-`scripts/smoke.sh` runs the same loop locally. Real tiny-random Qwen2 TRL LoRA: [docs/cpu-smoke.md](docs/cpu-smoke.md).
+`scripts/smoke.sh` runs the same loop locally. Real SmolLM2-135M-Instruct TRL LoRA: [docs/cpu-smoke.md](docs/cpu-smoke.md).
 
 ### MCP
 

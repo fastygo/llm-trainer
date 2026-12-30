@@ -50,11 +50,11 @@ type Estimate struct {
 }
 
 // SmokeRecipe is the CPU-only recipe that should finish in a few minutes
-// on 8 vCPU / 15 GB RAM with a tiny random Qwen-arch model (or the stub trainer).
+// on 8 vCPU / 15 GB RAM with SmolLM2-135M-Instruct (or the stub trainer).
 func SmokeRecipe() Recipe {
 	return Recipe{
 		Preset:            "smoke",
-		BaseModel:         "hf-internal-testing/tiny-random-Qwen2ForCausalLM",
+		BaseModel:         "HuggingFaceTB/SmolLM2-135M-Instruct",
 		Method:            "lora",
 		LoRAR:             4,
 		LoRAAlpha:         8,
@@ -74,7 +74,7 @@ func SmokeRecipe() Recipe {
 // EstimateRecipe returns a conservative cost/time preview.
 func EstimateRecipe(r Recipe, itemCount int) Estimate {
 	if r.Preset == "smoke" || strings.EqualFold(r.Device, "cpu") || r.Stub {
-		sec := 180
+		sec := 420
 		if r.Stub {
 			sec = 5
 		}

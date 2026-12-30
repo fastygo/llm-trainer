@@ -9,7 +9,8 @@ It does not import Go packages and does not write the store itself.
 
 ## CPU smoke (no GPU)
 
-The smoke recipe uses `hf-internal-testing/tiny-random-Qwen2ForCausalLM`,
+The smoke recipe uses `HuggingFaceTB/SmolLM2-135M-Instruct`
+(revision `12fd25f77366fa6b3b4b768ec3050bf629380bac`),
 FP32, CPU, LoRA r=4, 3 steps. A real pass needs `requirements-train.txt` and
 Hugging Face access. Tests and the default quickstart use the stub trainer:
 
@@ -25,7 +26,7 @@ Outside the local lab the worker sends `Authorization: Bearer` from `--token` or
 The stub writes a GGUF-magic marker file under `artifacts/<runId>/model.gguf`
 (including embedding runs) and reports `succeeded`. It does not download weights.
 
-A real CPU pass (tiny-random Qwen2, TRL LoRA) is documented in `docs/cpu-smoke.md`.
+A real CPU pass (SmolLM2-135M-Instruct, TRL LoRA → GGUF Q8_0) is documented in `docs/cpu-smoke.md`.
 PR CI job `cpu-smoke` installs the pinned extras in `requirements-train.txt` and runs
 `scripts/cpu-cycle.sh` (SFT, DPO from the SFT adapter, eval, promote, export, bundle).
 

@@ -26,7 +26,7 @@ Expect: run moves `pending_approval` → `queued` → `running` → `succeeded`,
 ## Real CPU (local, not PR CI)
 
 See `docs/cpu-smoke.md`. Needs `worker/requirements-train.txt` and network to Hugging Face.
-Recipe: `hf-internal-testing/tiny-random-Qwen2ForCausalLM`, FP32, CPU, LoRA r=4, 3 steps.
+Recipe: `HuggingFaceTB/SmolLM2-135M-Instruct` @ `12fd25f`, FP32, CPU, LoRA r=4, 3 steps.
 Record the result against `testdata/fixtures/cpu-smoke.json`.
 
 ## Panel

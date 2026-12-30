@@ -95,7 +95,7 @@ jobs:
 
   cpu-smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       GOWORK: "off"
       GOPRIVATE: github.com/fastygo
@@ -107,6 +107,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/hf
+          key: hf-smollm2-12fd25f77366fa6b3b4b768ec3050bf629380bac
       - name: pin and install training extras
         env:
           HF_HOME: ${{ runner.temp }}/hf
@@ -115,19 +119,18 @@ jobs:
         env:
           LLAMA_CPP_DIR: ${{ runner.temp }}/llama.cpp
         run: bash scripts/install-llama-cpp.sh
-      - name: materialize tiny Qwen2
+      - name: snapshot SmolLM2-135M-Instruct smoke base
         env:
-          HF_HUB_OFFLINE: "1"
-          TRANSFORMERS_OFFLINE: "1"
-          TINY_QWEN: ${{ runner.temp }}/tiny-qwen2
-        run: python3 scripts/make_tiny_qwen2.py --out "$TINY_QWEN"
+          HF_HOME: ${{ runner.temp }}/hf
+          SMOKE_SMOLLM: ${{ runner.temp }}/smollm2
+        run: python3 scripts/snapshot_smoke_smollm.py --out "$SMOKE_SMOLLM"
       - name: end-to-end CPU cycle
         env:
           LLMTRAINER_ENV: dev
           LLMTRAINER_OFFLINE: "1"
           LLMTRAINER_DATA: ${{ runner.temp }}/trainer-data
           LLMTRAINER_LISTEN: 127.0.0.1:18080
-          LLMTRAINER_SMOKE_MODEL: ${{ runner.temp }}/tiny-qwen2
+          LLMTRAINER_SMOKE_MODEL: ${{ runner.temp }}/smollm2
           LLAMA_CPP_DIR: ${{ runner.temp }}/llama.cpp
           HF_HOME: ${{ runner.temp }}/hf
           HF_HUB_OFFLINE: "1"

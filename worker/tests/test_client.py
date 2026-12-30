@@ -44,6 +44,7 @@ from llm_trainer_worker.recipes import (  # noqa: E402
 from llm_trainer_worker.train import (  # noqa: E402
     dump_items_jsonl,
     format_chat_prompt,
+    persist_tokenizer,
     peft_adapter_load_kwargs,
     run_training,
     _metrics_from_trainer,
@@ -103,7 +104,7 @@ class WorkerTests(unittest.TestCase):
     def test_smoke_recipe_is_cpu(self) -> None:
         self.assertEqual(SMOKE_RECIPE["device"], "cpu")
         self.assertFalse(SMOKE_RECIPE["stub"])
-        self.assertIn("tiny-random-Qwen", SMOKE_RECIPE["baseModel"])
+        self.assertIn("SmolLM2-135M-Instruct", SMOKE_RECIPE["baseModel"])
 
     def test_stub_flag(self) -> None:
         self.assertTrue(is_stub({"stub": True}, None))
@@ -161,13 +162,13 @@ class WorkerTests(unittest.TestCase):
             "data": {
                 "recipe": {
                     "preset": "smoke",
-                    "baseModel": "hf-internal-testing/tiny-random-Qwen2ForCausalLM",
+                    "baseModel": "HuggingFaceTB/SmolLM2-135M-Instruct",
                 }
             }
         }
-        with patch.dict(os.environ, {"LLMTRAINER_SMOKE_MODEL": "/tmp/tiny-qwen2"}):
+        with patch.dict(os.environ, {"LLMTRAINER_SMOKE_MODEL": "/tmp/smollm2"}):
             r = recipe_from_run(rec)
-        self.assertEqual(r["baseModel"], "/tmp/tiny-qwen2")
+        self.assertEqual(r["baseModel"], "/tmp/smollm2")
 
     def test_stub_train_writes_gguf_marker(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -308,6 +309,32 @@ class WorkerTests(unittest.TestCase):
         capped = tokenize_prompt_completion(Tok(), long_prompt, long_comp, max_seq=64)
         self.assertLessEqual(len(capped["input_ids"]), 64)
         self.assertEqual(len(capped["input_ids"]), len(capped["labels"]))
+
+    def test_persist_tokenizer_copies_sentencepiece_and_restores_max_len(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "base"
+            dest = Path(tmp) / "merged"
+            base.mkdir()
+            (base / "tokenizer.model").write_bytes(b"spm")
+            (base / "merges.txt").write_text("a b\n", encoding="utf-8")
+
+            class Tok:
+                model_max_length = 64
+
+                def save_pretrained(self, path: str) -> None:
+                    Path(path).mkdir(parents=True, exist_ok=True)
+                    (Path(path) / "tokenizer_config.json").write_text(
+                        json.dumps({"model_max_length": self.model_max_length}),
+                        encoding="utf-8",
+                    )
+
+            tok = Tok()
+            persist_tokenizer(tok, dest, str(base), orig_max_len=8192)
+            self.assertEqual(tok.model_max_length, 8192)
+            self.assertEqual((dest / "tokenizer.model").read_bytes(), b"spm")
+            self.assertEqual((dest / "merges.txt").read_text(encoding="utf-8"), "a b\n")
+            cfg = json.loads((dest / "tokenizer_config.json").read_text(encoding="utf-8"))
+            self.assertEqual(cfg["model_max_length"], 8192)
 
     def test_huggingface_dir_for_gguf_unwraps_sentence_transformer(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

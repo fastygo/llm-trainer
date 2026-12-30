@@ -1,5 +1,5 @@
 # Pinned extras for a real (non-stub) CPU training pass.
-# tiny-random-Qwen2ForCausalLM, a few TRL steps, no GPU.
+# SmolLM2-135M-Instruct CPU smoke, a few TRL steps, no GPU.
 # Torch CPU wheels come from the extra index.
 #
 # llama.cpp is not a pip package: set LLAMA_CPP_DIR to a checkout that
