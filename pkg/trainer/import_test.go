@@ -137,3 +137,32 @@ func TestImportPublishesImmutableVersion(t *testing.T) {
 		t.Fatal("generic create on managed dataset_versions must fail")
 	}
 }
+
+const retrievalLine = `{"id":"r1","contract":"llm-trainer/v1","type":"retrieval","query":{"text":"What is YSELF?","generator":"human_edit"},"positives":[{"text":"A personal page.","sourceId":"doc-1"}],"hardNegatives":[{"text":"A chat app."}],"provenance":{"turns":[{"message_index":0,"target":"query","model":"human_edit","provider":"local","license":"user-content","training_allowed":true}]}` + gates + `}
+`
+
+func TestImportRetrievalAndRejectFrontierQuery(t *testing.T) {
+	svc, _, admin := setup(t)
+	ctx := context.Background()
+	out, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.import_jsonl", mustJSON(t, map[string]any{
+		"datasetId": "ret-ds", "createDataset": true, "jsonl": retrievalLine,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep := out.(trainer.ImportReport)
+	if rep.Accepted != 1 {
+		t.Fatalf("retrieval import: %+v", rep)
+	}
+	frontier := `{"id":"r-bad","contract":"llm-trainer/v1","type":"retrieval","query":{"text":"Q","generator":"claude-3.5-sonnet"},"positives":[{"text":"A"}],"provenance":{"turns":[{"target":"query","model":"claude-3.5-sonnet","provider":"unknown","license":"proprietary","training_allowed":true}]}` + gates + `}`
+	out, err = svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.import_jsonl", mustJSON(t, map[string]any{
+		"datasetId": "ret-ds", "jsonl": frontier,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep = out.(trainer.ImportReport)
+	if rep.Accepted != 0 || rep.Rejected != 1 {
+		t.Fatalf("frontier retrieval query must fail: %+v", rep)
+	}
+}

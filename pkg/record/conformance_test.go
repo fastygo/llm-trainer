@@ -34,6 +34,10 @@ var expectedSubstring = map[string]string{
 	"dpo-frontier-rejected":         "gpt",
 	"conversation-missing-consent":  "consent",
 	"feedback-missing-consent":      "consent",
+	"retrieval-missing-query":       "query",
+	"retrieval-missing-positives":   "positives",
+	"retrieval-frontier-query":      "claude",
+	"retrieval-missing-consent":     "consent",
 }
 
 func TestConformanceValid(t *testing.T) {
@@ -42,8 +46,8 @@ func TestConformanceValid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files) < 4 {
-		t.Fatalf("want golden files for conversation, feedback, sft, dpo, got %d", len(files))
+	if len(files) < 5 {
+		t.Fatalf("want golden files for conversation, feedback, sft, dpo, retrieval, got %d", len(files))
 	}
 	for _, f := range files {
 		if f.IsDir() || !strings.HasSuffix(f.Name(), ".jsonl") {
@@ -111,6 +115,7 @@ func TestConformanceInvalid(t *testing.T) {
 		"frontier-claude", "frontier-gpt", "frontier-gemini", "frontier-grok",
 		"unknown-generator", "unknown-property", "duplicate-key",
 		"dpo-missing-chosen", "dpo-frontier-chosen", "dpo-frontier-rejected",
+		"retrieval-missing-query", "retrieval-missing-positives", "retrieval-frontier-query",
 	}
 	for _, name := range required {
 		if !seen[name] {

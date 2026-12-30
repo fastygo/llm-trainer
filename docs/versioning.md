@@ -8,9 +8,11 @@ published schema lives at `contracts/llm-trainer/v1/` and is pinned by
 
 ## Compatibility rules
 
-- **Patch** (same `v1`): additive optional fields only, still
-  `additionalProperties: false` on closed objects. Add the field to the
-  schema, refresh `SHA256SUMS`, keep old golden files valid.
+- **Patch** (same `v1`): additive optional fields **or a new `oneOf` record
+  type** (for example `retrieval`). Existing types stay closed
+  (`additionalProperties: false`). Add the field or type to the schema,
+  refresh `SHA256SUMS`, keep old golden files valid. Do not mint
+  `llm-trainer/v1.1`; see `docs/adr/ADR-0009-retrieval-record-and-embedding.md`.
 - **Breaking**: new required field, removed field, changed enum, or a
   different meaning for an existing name → **v2**.
 

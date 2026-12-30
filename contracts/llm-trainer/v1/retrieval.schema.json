@@ -1,0 +1,5 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fastygo.dev/contracts/llm-trainer/v1/retrieval.schema.json",
+  "$ref": "record.schema.json#/$defs/retrievalRecord"
+}

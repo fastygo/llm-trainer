@@ -2,17 +2,36 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://fastygo.dev/contracts/llm-trainer/v1/record.schema.json",
   "title": "llm-trainer/v1 training record",
-  "description": "Single JSONL line. Langfuse public field names plus SFT/DPO extensions. Unknown properties in closed objects are rejected.",
+  "description": "Single JSONL line. Langfuse public field names plus SFT/DPO/retrieval extensions. Unknown properties in closed objects are rejected.",
   "oneOf": [
     { "$ref": "#/$defs/conversationRecord" },
     { "$ref": "#/$defs/feedbackRecord" },
     { "$ref": "#/$defs/sftRecord" },
-    { "$ref": "#/$defs/dpoRecord" }
+    { "$ref": "#/$defs/dpoRecord" },
+    { "$ref": "#/$defs/retrievalRecord" }
   ],
   "$defs": {
     "contract": {
       "type": "string",
       "const": "llm-trainer/v1"
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "generator"],
+      "properties": {
+        "text": { "type": "string", "minLength": 1 },
+        "generator": { "type": "string", "minLength": 1 }
+      }
+    },
+    "passage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text"],
+      "properties": {
+        "text": { "type": "string", "minLength": 1 },
+        "sourceId": { "type": "string" }
+      }
     },
     "message": {
       "type": "object",
@@ -35,7 +54,7 @@
       "required": ["model", "training_allowed"],
       "properties": {
         "message_index": { "type": "integer" },
-        "target": { "type": "string", "enum": ["messages", "chosen", "rejected"] },
+        "target": { "type": "string", "enum": ["messages", "chosen", "rejected", "query", "positives", "hardNegatives"] },
         "model": { "type": "string", "minLength": 1 },
         "provider": { "type": "string" },
         "license": { "type": "string" },
@@ -299,6 +318,48 @@
         "messages": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/message" } },
         "chosen": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/message" } },
         "rejected": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/message" } },
+        "input": true,
+        "expectedOutput": true,
+        "metadata": { "type": "object" },
+        "sourceTraceId": { "type": "string" },
+        "sourceObservationId": { "type": "string" },
+        "sessionId": { "type": "string" },
+        "observation": { "$ref": "#/$defs/observation" },
+        "scores": { "type": "array", "items": { "$ref": "#/$defs/score" } },
+        "scoreConfigs": { "type": "array", "items": { "$ref": "#/$defs/scoreConfig" } },
+        "context": { "type": "array" },
+        "signal": { "$ref": "#/$defs/signal" },
+        "source": { "$ref": "#/$defs/source" },
+        "provenance": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["turns"],
+          "properties": {
+            "turns": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/provenanceTurn" } }
+          }
+        },
+        "consent": { "$ref": "#/$defs/consent" },
+        "anonymization": { "$ref": "#/$defs/anonymization" },
+        "review": { "$ref": "#/$defs/review" },
+        "locale": { "type": "string" },
+        "productArea": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "split": { "type": "string", "enum": ["train", "validation", "test", "holdout_eval", "unseen"] },
+        "datasetVersion": { "type": "string" }
+      }
+    },
+    "retrievalRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "id", "type", "query", "positives", "provenance", "consent", "anonymization", "review"],
+      "properties": {
+        "contract": { "$ref": "#/$defs/contract" },
+        "id": { "type": "string", "minLength": 1 },
+        "type": { "const": "retrieval" },
+        "query": { "$ref": "#/$defs/query" },
+        "positives": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/passage" } },
+        "hardNegatives": { "type": "array", "items": { "$ref": "#/$defs/passage" } },
+        "messages": { "type": "array", "items": { "$ref": "#/$defs/message" } },
         "input": true,
         "expectedOutput": true,
         "metadata": { "type": "object" },

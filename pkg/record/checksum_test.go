@@ -39,7 +39,7 @@ func TestContractSHA256SUMS(t *testing.T) {
 		}
 		n++
 	}
-	if n < 5 {
-		t.Fatalf("expected 5 schema hashes, got %d", n)
+	if n < 6 {
+		t.Fatalf("expected 6 schema hashes, got %d", n)
 	}
 }

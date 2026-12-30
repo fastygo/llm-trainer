@@ -26,6 +26,17 @@ func TestParseAndValidateAllowedAndFrontier(t *testing.T) {
 	}
 }
 
+func TestRetrievalQueryGeneratorRequired(t *testing.T) {
+	ok := `{"id":"r1","contract":"llm-trainer/v1","type":"retrieval","query":{"text":"What is YSELF?","generator":"human_edit"},"positives":[{"text":"A personal page."}],"provenance":{"turns":[{"target":"query","model":"human_edit","provider":"local","license":"user-content","training_allowed":true}]},"consent":{"purposes":["llm_training"]},"anonymization":{"status":"redacted"},"review":{"status":"approved"}}`
+	if _, err := record.ValidateJSON([]byte(ok)); err != nil {
+		t.Fatal(err)
+	}
+	noGen := `{"id":"r2","contract":"llm-trainer/v1","type":"retrieval","query":{"text":"Q"},"positives":[{"text":"A"}],"provenance":{"turns":[{"target":"query","model":"human_edit","training_allowed":true}]},"consent":{"purposes":["llm_training"]},"anonymization":{"status":"redacted"},"review":{"status":"approved"}}`
+	if _, err := record.ValidateJSON([]byte(noGen)); err == nil {
+		t.Fatal("query without generator must fail")
+	}
+}
+
 func TestDPORequiresChosenRejected(t *testing.T) {
 	line := `{"id":"3","contract":"llm-trainer/v1","type":"dpo","messages":[{"role":"user","content":"Q"}],"provenance":{"turns":[{"model":"human_edit","provider":"local","training_allowed":true}]}}`
 	rec, err := record.ParseLine([]byte(line))
