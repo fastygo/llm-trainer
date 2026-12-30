@@ -26,12 +26,12 @@ for cand in "$dest/llama-quantize" "$dest/build/bin/llama-quantize" "$dest/bin/l
 done
 
 install_convert_py() {
-  conv_req="$dest/requirements/requirements-convert_hf_to_gguf.txt"
-  if [[ -f "$conv_req" ]]; then
-    pip install -r "$conv_req"
-  else
-    pip install "sentencepiece>=0.2" "gguf>=0.10" "protobuf>=4"
-  fi
+  # convert_hf_to_gguf.py needs sentencepiece/gguf/protobuf. Do not
+  # `pip install -r llama.cpp/requirements/requirements-convert_hf_to_gguf.txt`:
+  # that file currently pins torch 2.11 and transformers 4.57, which break
+  # the training stack (torch 2.5.1 + accelerate 1.2.1 →
+  # Accelerator.unwrap_model(keep_torch_compile=...)).
+  pip install "sentencepiece>=0.2,<0.3" "gguf>=0.10" "protobuf>=4,<6"
 }
 
 if [[ -n "$convert" && -n "$quantize" ]]; then

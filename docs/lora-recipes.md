@@ -62,7 +62,9 @@ from different artifacts is refused.
 `scripts/install-llama-cpp.sh` clones and builds llama.cpp (`llama-quantize`,
 `llama-embedding`, `convert_hf_to_gguf.py`) and installs convert Python
 deps (`sentencepiece`, `gguf`, `protobuf`; also in `worker/requirements-train.txt`).
-CPU smoke jobs install it.
+It does not install llama.cpp's full convert requirements file (that file
+upgrades torch/transformers and breaks the pinned accelerate). CPU smoke
+jobs install it.
 
 `scripts/require-llama-cpp.sh` skips a local cycle **only** when llama.cpp is
 unavailable, and prints an explicit reason. CI must not skip: it installs first.

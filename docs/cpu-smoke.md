@@ -46,9 +46,10 @@ prompt `labels = -100`.
 
 CI installs llama.cpp (`scripts/install-llama-cpp.sh`) so GGUF Q8_0 conversion
 and embedding encode run. Convert also needs Python extras (`sentencepiece`,
-`gguf`, `protobuf`) listed in `worker/requirements-train.txt` and installed
-from `llama.cpp/requirements/requirements-convert_hf_to_gguf.txt` when that
-file is present. Locally, without `llama-quantize` the worker keeps
+`gguf`, `protobuf`) listed in `worker/requirements-train.txt`. The installer
+adds those three packages only — not llama.cpp's full convert requirements
+file, which currently upgrades torch/transformers past the training pins.
+Locally, without `llama-quantize` the worker keeps
 the merged checkpoint and does **not** label F16 or a marker as Q8_0. The
 embedding CPU cycle skips **only** when llama.cpp is unavailable, with an
 explicit reason:
