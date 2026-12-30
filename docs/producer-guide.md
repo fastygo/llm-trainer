@@ -5,7 +5,9 @@ GigaChat, YSelfMade, a human reviewer, and a spreadsheet export are all
 optional producers. They map **into** the contract. They do not replace it.
 
 Read [`docs/contract-v1.md`](contract-v1.md) and the schema at
-`contracts/llm-trainer/v1/`.
+`contracts/llm-trainer/v1/`. For embedding fine-tunes see
+[`docs/retrieval-godudy.md`](retrieval-godudy.md) and
+[`docs/embedding-export.md`](embedding-export.md).
 
 ## Checklist before a line is importable
 

@@ -38,6 +38,19 @@ func TestImportSampleAndForbiddenFiles(t *testing.T) {
 	}
 
 	out, err = svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.import_jsonl", mustJSON(t, map[string]any{
+		"datasetId":     "godudy-ret-v0",
+		"createDataset": true,
+		"jsonl":         testdataFile(t, "retrieval.jsonl"),
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep = out.(trainer.ImportReport)
+	if rep.Accepted != 4 || rep.Rejected != 0 {
+		t.Fatalf("retrieval.jsonl: %+v", rep)
+	}
+
+	out, err = svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.import_jsonl", mustJSON(t, map[string]any{
 		"datasetId": "godudy-ds-v0",
 		"jsonl":     testdataFile(t, "forbidden.jsonl"),
 	}))

@@ -39,7 +39,7 @@ func (m *Module) handlePreview(ctx context.Context, req ports.ActionRequest) (an
 		"kind":    "trainer-preview",
 		"title":   "Training preview",
 		"note":    "Estimates are planning figures, not quotes. Approve is the only path from pending_approval to queued.",
-		"screens": []string{"datasets", "dataset_items", "experiments", "scores", "runs", "preview", "models", "exports", "bundles"},
+		"screens": []string{"datasets", "dataset_items", "retrieval", "experiments", "embedding_eval", "scores", "runs", "preview", "models", "exports", "bundles"},
 		"runs":    runs,
 	}, nil
 }
