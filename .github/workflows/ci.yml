@@ -48,6 +48,7 @@ jobs:
       - name: validate CLI
         run: |
           ./llm-trainer validate testdata/sample.jsonl
+          ./llm-trainer validate testdata/recipes/qwen3-1.7b.json
           ./llm-trainer validate --json testdata/sample.jsonl | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["valid"] and r["accepted"]==4'
           if ./llm-trainer validate testdata/forbidden.jsonl; then
             echo "forbidden.jsonl must fail validation" >&2
@@ -110,6 +111,10 @@ jobs:
         env:
           HF_HOME: ${{ runner.temp }}/hf
         run: pip install -r worker/requirements-train.txt
+      - name: install llama.cpp
+        env:
+          LLAMA_CPP_DIR: ${{ runner.temp }}/llama.cpp
+        run: bash scripts/install-llama-cpp.sh
       - name: materialize tiny Qwen2
         env:
           HF_HUB_OFFLINE: "1"
@@ -123,6 +128,7 @@ jobs:
           LLMTRAINER_DATA: ${{ runner.temp }}/trainer-data
           LLMTRAINER_LISTEN: 127.0.0.1:18080
           LLMTRAINER_SMOKE_MODEL: ${{ runner.temp }}/tiny-qwen2
+          LLAMA_CPP_DIR: ${{ runner.temp }}/llama.cpp
           HF_HOME: ${{ runner.temp }}/hf
           HF_HUB_OFFLINE: "1"
           TRANSFORMERS_OFFLINE: "1"
@@ -146,6 +152,10 @@ jobs:
         env:
           HF_HOME: ${{ runner.temp }}/hf
         run: pip install -r worker/requirements-train.txt
+      - name: install llama.cpp
+        env:
+          LLAMA_CPP_DIR: ${{ runner.temp }}/llama.cpp
+        run: bash scripts/install-llama-cpp.sh
       - name: materialize tiny BERT
         env:
           HF_HUB_OFFLINE: "1"
@@ -159,6 +169,7 @@ jobs:
           LLMTRAINER_DATA: ${{ runner.temp }}/trainer-data
           LLMTRAINER_LISTEN: 127.0.0.1:18081
           LLMTRAINER_SMOKE_MODEL: ${{ runner.temp }}/tiny-bert
+          LLAMA_CPP_DIR: ${{ runner.temp }}/llama.cpp
           HF_HOME: ${{ runner.temp }}/hf
           HF_HUB_OFFLINE: "1"
           TRANSFORMERS_OFFLINE: "1"

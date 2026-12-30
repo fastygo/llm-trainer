@@ -163,6 +163,7 @@ const entityModelJSON = `{
         {"name": "adapterPath", "type": "string"},
         {"name": "artifactPath", "type": "string"},
         {"name": "quant", "type": "enum", "options": [{"value": "bf16"}, {"value": "gguf_q8_0"}, {"value": "onnx"}]},
+        {"name": "artifactSha256", "type": "string"},
         {"name": "evalSummary", "type": "json"},
         {"name": "lastReindex", "type": "json"}
       ]

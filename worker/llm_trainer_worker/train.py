@@ -6,7 +6,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .export import convert_to_gguf_q8_0, write_stub_gguf
+from .export import convert_to_gguf_q8_0, sha256_file, write_stub_gguf, write_stub_onnx
+from .sft_mask import split_prompt_completion
 from .recipes import is_stub
 
 
@@ -66,7 +67,12 @@ def context_text(context: Any) -> str:
     return "\n".join(b for b in bits if b.strip())
 
 
-def format_chat_prompt(messages: list[dict[str, Any]] | None, context: Any = None, tokenizer: Any = None) -> str:
+def format_chat_prompt(
+    messages: list[dict[str, Any]] | None,
+    context: Any = None,
+    tokenizer: Any = None,
+    add_generation_prompt: bool = False,
+) -> str:
     """Build a training prompt with optional RAG context and the model's chat template."""
     rag = context_text(context)
     turns: list[dict[str, str]] = []
@@ -83,10 +89,15 @@ def format_chat_prompt(messages: list[dict[str, Any]] | None, context: Any = Non
             turns.insert(0, {"role": "system", "content": "Use the following context when it is relevant.\n" + rag})
     if tokenizer is not None and hasattr(tokenizer, "apply_chat_template"):
         try:
-            return tokenizer.apply_chat_template(turns, tokenize=False, add_generation_prompt=False)
+            return tokenizer.apply_chat_template(
+                turns, tokenize=False, add_generation_prompt=add_generation_prompt,
+            )
         except Exception:  # noqa: BLE001 — fall back to a plain role: content transcript
             pass
-    return "\n".join(f"{t['role']}: {t['content']}" for t in turns if t["content"].strip())
+    text = "\n".join(f"{t['role']}: {t['content']}" for t in turns if t["content"].strip())
+    if add_generation_prompt:
+        text = text + "\nassistant: "
+    return text
 
 
 def run_training(
@@ -111,19 +122,18 @@ def run_training(
         adapter_dir.mkdir(parents=True, exist_ok=True)
         (adapter_dir / "stub.txt").write_text("stub adapter\n", encoding="utf-8")
         if run_type == "embedding":
-            from .export import GGUF_EMBEDDING_UNSUPPORTED, write_stub_onnx
-
+            write_stub_gguf(gguf_path, f"stub embedding {recipe.get('baseModel', '')}")
             onnx_path = write_stub_onnx(out_dir / "model.onnx", f"stub embedding {recipe.get('baseModel', '')}")
-            (adapter_dir / "GGUF_UNSUPPORTED.txt").write_text(GGUF_EMBEDDING_UNSUPPORTED + "\n", encoding="utf-8")
             return {
                 "loss": 0.0,
                 "steps": int(recipe.get("maxSteps") or 1),
                 "stub": True,
-                "artifactPath": str(onnx_path),
+                "artifactPath": str(gguf_path),
                 "adapterPath": str(adapter_dir),
-                "quant": "onnx",
+                "quant": "gguf_q8_0",
+                "artifactSha256": sha256_file(gguf_path),
+                "onnxPath": str(onnx_path),
                 "method": "mnrl",
-                "gguf": GGUF_EMBEDDING_UNSUPPORTED,
             }
         write_stub_gguf(gguf_path, f"stub {run_type} {recipe.get('baseModel', '')}")
         return {
@@ -133,6 +143,7 @@ def run_training(
             "artifactPath": str(gguf_path),
             "adapterPath": str(adapter_dir),
             "quant": "gguf_q8_0",
+            "artifactSha256": sha256_file(gguf_path),
         }
 
     if run_type == "embedding":
@@ -161,6 +172,7 @@ def run_training(
         convert_to_gguf_q8_0(merged, gguf_path)
         metrics["artifactPath"] = str(gguf_path)
         metrics["quant"] = "gguf_q8_0"
+        metrics["artifactSha256"] = sha256_file(gguf_path)
     except RuntimeError as exc:
         metrics["exportError"] = str(exc)
     return metrics
@@ -215,13 +227,14 @@ def _train_hf(
         )
         model = get_peft_model(model, lora)
 
-    rows = _load_sft_rows(jsonl_path, tok) if run_type == "sft" else _load_dpo_rows(jsonl_path, tok)
+    assistant_only = recipe.get("assistantOnlyLoss", True)
+    rows = _load_sft_rows(jsonl_path, tok, assistant_only=assistant_only) if run_type == "sft" else _load_dpo_rows(jsonl_path, tok)
     if not rows:
         raise RuntimeError("no train-split records; refusing to train on an empty set")
     ds = Dataset.from_list(rows)
     eval_ds = None
     if run_type == "sft" and val_jsonl_path and val_jsonl_path.exists() and val_jsonl_path.read_text(encoding="utf-8").strip():
-        val_rows = _load_sft_rows(val_jsonl_path, tok)
+        val_rows = _load_sft_rows(val_jsonl_path, tok, assistant_only=assistant_only)
         if val_rows:
             eval_ds = Dataset.from_list(val_rows)
     adapter_dir = out_dir / "adapter"
@@ -272,18 +285,24 @@ def _train_hf(
             processing_class=tok, callbacks=callbacks or None,
         )
     else:
+        sft_kwargs: dict[str, Any] = {
+            "output_dir": str(adapter_dir),
+            "max_steps": max_steps,
+            "per_device_train_batch_size": 1,
+            "learning_rate": lr,
+            "logging_steps": 1,
+            "save_strategy": eval_kwargs.get("save_strategy", "no"),
+            "report_to": [],
+            "bf16": dtype == torch.bfloat16,
+            "fp16": False,
+            "max_seq_length": max_seq,
+        }
+        if assistant_only:
+            sft_kwargs["completion_only_loss"] = True
+        else:
+            sft_kwargs["dataset_text_field"] = "text"
         args = SFTConfig(
-            output_dir=str(adapter_dir),
-            max_steps=max_steps,
-            per_device_train_batch_size=1,
-            learning_rate=lr,
-            logging_steps=1,
-            save_strategy=eval_kwargs.get("save_strategy", "no"),
-            report_to=[],
-            bf16=dtype == torch.bfloat16,
-            fp16=False,
-            max_seq_length=max_seq,
-            dataset_text_field="text",
+            **sft_kwargs,
             **{k: v for k, v in eval_kwargs.items() if k != "save_strategy"},
         )
         trainer = SFTTrainer(
@@ -336,7 +355,7 @@ def _metrics_from_trainer(trainer: Any, max_steps: int) -> dict[str, Any]:
     return out
 
 
-def _load_sft_rows(path: Path, tokenizer: Any = None) -> list[dict[str, str]]:
+def _load_sft_rows(path: Path, tokenizer: Any = None, assistant_only: bool = True) -> list[dict[str, str]]:
     rows: list[dict[str, str]] = []
     if not path.exists():
         return rows
@@ -344,7 +363,15 @@ def _load_sft_rows(path: Path, tokenizer: Any = None) -> list[dict[str, str]]:
         if not line.strip():
             continue
         rec = json.loads(line)
-        text = format_chat_prompt(rec.get("messages") or [], rec.get("context"), tokenizer)
+        messages = rec.get("messages") or []
+        if assistant_only:
+            prompt, completion = split_prompt_completion(
+                messages, rec.get("context"), tokenizer, format_chat_prompt,
+            )
+            if prompt.strip() and completion.strip():
+                rows.append({"prompt": prompt, "completion": completion})
+            continue
+        text = format_chat_prompt(messages, rec.get("context"), tokenizer)
         if text.strip():
             rows.append({"text": text})
     return rows

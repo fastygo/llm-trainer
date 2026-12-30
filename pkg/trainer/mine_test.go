@@ -71,7 +71,7 @@ type rankEncoder struct {
 }
 
 func (e rankEncoder) Encode(_ context.Context, modelPath string, items []embedder.Item) (map[string][]float64, error) {
-	candidate := modelPath == e.candidatePath
+	candidate := modelPath == e.candidatePath || (e.candidatePath != "" && strings.HasPrefix(modelPath, e.candidatePath))
 	if e.invert {
 		candidate = !candidate
 	}

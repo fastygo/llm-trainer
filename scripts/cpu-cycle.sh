@@ -9,6 +9,15 @@ export LLMTRAINER_DATA="${LLMTRAINER_DATA:-$root/data}"
 export LLMTRAINER_LISTEN="${LLMTRAINER_LISTEN:-127.0.0.1:18080}"
 unset LLMTRAINER_STUB
 
+if ! bash "$root/scripts/require-llama-cpp.sh"; then
+  rc=$?
+  if [[ $rc -eq 2 ]]; then
+    echo "cpu cycle continues without GGUF Q8_0 convert: llama.cpp is unavailable (CI must install it via scripts/install-llama-cpp.sh)"
+  else
+    exit $rc
+  fi
+fi
+
 go build -o llm-trainer ./cmd/llm-trainer
 ./llm-trainer install
 ./llm-trainer import --file testdata/sample.jsonl --dataset godudy-ds-v0

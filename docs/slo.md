@@ -55,5 +55,5 @@ The worker is a separate process and must survive API restarts by retrying claim
 ## What we do not promise
 
 - GPU-hour quotes (estimates are planning figures).
-- llama.cpp availability in CI (cpu-smoke trains LoRA and writes a merged checkpoint; GGUF Q8_0 export fails closed without llama-quantize).
+- llama.cpp in CI (`scripts/install-llama-cpp.sh` on cpu-smoke and cpu-embedding). GGUF Q8_0 export fails closed without llama-quantize; embedding smoke skips only when llama.cpp is unavailable, with an explicit reason.
 - Multi-region replication.

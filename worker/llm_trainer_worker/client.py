@@ -86,6 +86,7 @@ class TrainerClient:
         adapter_path: str = "",
         actual_seconds: int = 0,
         quant: str = "gguf_q8_0",
+        artifact_sha256: str = "",
         worker_id: str = "",
         lease_token: str = "",
     ) -> Any:
@@ -95,6 +96,8 @@ class TrainerClient:
             "metrics": metrics or {},
             "quant": quant,
         }
+        if artifact_sha256:
+            payload["artifactSha256"] = artifact_sha256
         if worker_id:
             payload["workerId"] = worker_id
         if lease_token:

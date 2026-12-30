@@ -29,8 +29,13 @@ type Recipe struct {
 	MatryoshkaDims   []int   `json:"matryoshkaDims,omitempty"`
 	QueryPrefix      string  `json:"queryPrefix,omitempty"`
 	PassagePrefix    string  `json:"passagePrefix,omitempty"`
-	Pooling          string  `json:"pooling,omitempty"`
-	Normalize        bool    `json:"normalize"`
+	Pooling                 string  `json:"pooling,omitempty"`
+	Normalize               bool    `json:"normalize"`
+	ExportQuant             string  `json:"exportQuant,omitempty"`
+	Q8RegressionThreshold   float64 `json:"q8RegressionThreshold,omitempty"`
+	AssistantOnlyLoss       bool    `json:"assistantOnlyLoss,omitempty"`
+	TargetModules           string  `json:"targetModules,omitempty"`
+	TargetModuleList        []string `json:"targetModuleList,omitempty"`
 }
 
 // Estimate is a planning figure, not a quote.
@@ -58,9 +63,11 @@ func SmokeRecipe() Recipe {
 		BatchSize:    1,
 		LearningRate: 2e-4,
 		MaxSeqLen:    64,
-		Precision:    "fp32",
-		Device:       "cpu",
-		Stub:         false,
+		Precision:         "fp32",
+		Device:            "cpu",
+		Stub:              false,
+		ExportQuant:       "gguf_q8_0",
+		AssistantOnlyLoss: true,
 	}
 }
 
@@ -161,8 +168,11 @@ func generationLoRARecipe(base string, seq int) Recipe {
 		BatchSize:    1,
 		LearningRate: 2e-4,
 		MaxSeqLen:    seq,
-		Precision:    "bf16",
-		Device:       "cuda",
+		Precision:             "bf16",
+		Device:                "cuda",
+		ExportQuant:           "gguf_q8_0",
+		AssistantOnlyLoss:     true,
+		Q8RegressionThreshold: 0.03,
 	}
 }
 
@@ -183,9 +193,11 @@ func SmokeEmbeddingRecipe() Recipe {
 		MaxSeqLen:    64,
 		Precision:    "fp32",
 		Device:       "cpu",
-		Pooling:      "mean",
-		Normalize:    true,
-		Stub:         false,
+		Pooling:                 "mean",
+		Normalize:               true,
+		Stub:                    false,
+		ExportQuant:             "gguf_q8_0",
+		Q8RegressionThreshold:   0.03,
 	}
 }
 

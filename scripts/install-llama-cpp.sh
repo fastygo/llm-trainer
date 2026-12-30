@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Install llama.cpp (convert_hf_to_gguf.py + llama-quantize + llama-embedding).
+# CI and local CPU smoke use this so GGUF Q8_0 export and embedding encode work.
+set -euo pipefail
+dest="${LLAMA_CPP_DIR:-}"
+if [[ -z "$dest" ]]; then
+  dest="${1:-}"
+fi
+if [[ -z "$dest" ]]; then
+  dest="${PWD}/.llama.cpp"
+fi
+mkdir -p "$(dirname "$dest")"
+
+convert=""
+if [[ -f "$dest/convert_hf_to_gguf.py" ]]; then
+  convert="$dest/convert_hf_to_gguf.py"
+elif [[ -f "$dest/convert-hf-to-gguf.py" ]]; then
+  convert="$dest/convert-hf-to-gguf.py"
+fi
+quantize=""
+for cand in "$dest/llama-quantize" "$dest/build/bin/llama-quantize" "$dest/bin/llama-quantize"; do
+  if [[ -x "$cand" ]]; then
+    quantize="$cand"
+    break
+  fi
+done
+
+if [[ -n "$convert" && -n "$quantize" ]]; then
+  echo "llama.cpp already at $dest"
+  echo "LLAMA_CPP_DIR=$dest"
+  exit 0
+fi
+
+echo "cloning llama.cpp into $dest"
+if [[ ! -d "$dest/.git" ]]; then
+  git clone --depth 1 https://github.com/ggml-org/llama.cpp.git "$dest"
+fi
+cmake -S "$dest" -B "$dest/build" -DGGML_NATIVE=OFF -DCMAKE_BUILD_TYPE=Release
+# llama-embedding may be named differently on older trees; quantize is required.
+set +e
+cmake --build "$dest/build" --config Release -j"$(nproc)" --target llama-quantize llama-embedding
+build_rc=$?
+if [[ $build_rc -ne 0 ]]; then
+  cmake --build "$dest/build" --config Release -j"$(nproc)" --target llama-quantize
+  build_rc=$?
+fi
+set -e
+if [[ $build_rc -ne 0 ]]; then
+  echo "llama.cpp is unavailable (build failed). CPU smoke may skip Q8_0 with this explicit reason." >&2
+  exit 1
+fi
+echo "LLAMA_CPP_DIR=$dest"

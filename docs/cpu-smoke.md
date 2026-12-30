@@ -35,8 +35,11 @@ PYTHONPATH=worker python3 -m llm_trainer_worker \
   --base-url http://127.0.0.1:8080 --dataset trainer --once --artifacts artifacts
 ```
 
-Optional GGUF Q8_0 (real conversion). Without `llama-quantize` the worker keeps
-the merged checkpoint and does **not** label F16 or a marker as Q8_0:
+CI installs llama.cpp (`scripts/install-llama-cpp.sh`) so GGUF Q8_0 conversion
+and embedding encode run. Locally, without `llama-quantize` the worker keeps
+the merged checkpoint and does **not** label F16 or a marker as Q8_0. The
+embedding CPU cycle skips **only** when llama.cpp is unavailable, with an
+explicit reason:
 
 ```sh
 export LLAMA_CPP_DIR=/path/to/llama.cpp   # convert_hf_to_gguf.py + llama-quantize (also build/bin)

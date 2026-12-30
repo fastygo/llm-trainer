@@ -1,7 +1,8 @@
 # LLM Trainer worker
 
 Python process that claims `queued` runs from the Go host, trains SFT then DPO
-with Hugging Face TRL (LoRA), merges adapters, and exports GGUF Q8_0.
+with Hugging Face TRL (LoRA) or sentence-transformers MNRL, and exports GGUF Q8_0
+(llama.cpp convert; embeddings use llama.cpp embedding mode). ONNX is optional.
 
 It talks only to the public REST API (`/api/v1/.../actions/trainer.runs.*`).
 It does not import Go packages and does not write the store itself.
@@ -22,7 +23,7 @@ Outside the local lab the worker sends `Authorization: Bearer` from `--token` or
 `hi` / `hello` fallback.
 
 The stub writes a GGUF-magic marker file under `artifacts/<runId>/model.gguf`
-and reports `succeeded`. It does not download weights.
+(including embedding runs) and reports `succeeded`. It does not download weights.
 
 A real CPU pass (tiny-random Qwen2, TRL LoRA) is documented in `docs/cpu-smoke.md`.
 PR CI job `cpu-smoke` installs the pinned extras in `requirements-train.txt` and runs

@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fastygo.dev/contracts/llm-trainer/v1/recipe.schema.json",
+  "title": "llm-trainer/v1 LoRA recipe",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["baseModel", "method"],
+  "properties": {
+    "contract": { "type": "string", "const": "llm-trainer/v1" },
+    "kind": { "type": "string", "const": "lora_recipe" },
+    "preset": { "type": "string" },
+    "baseModel": { "type": "string", "minLength": 1 },
+    "method": { "type": "string", "enum": ["lora", "mnrl"] },
+    "stub": { "type": "boolean" },
+    "device": { "type": "string", "enum": ["cpu", "cuda"] },
+    "generator": { "type": "string" },
+    "judge": { "type": "string" },
+    "fromRunId": { "type": "string" },
+    "promoteThreshold": { "type": "number", "minimum": 0, "maximum": 1 },
+    "q8RegressionThreshold": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Max allowed drop of Q8_0 mean vs BF16 mean. Default 0.03."
+    },
+    "matryoshkaDims": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
+    "queryPrefix": { "type": "string" },
+    "passagePrefix": { "type": "string" },
+    "pooling": { "type": "string" },
+    "normalize": { "type": "boolean" },
+    "loraR": { "type": "integer", "minimum": 1, "maximum": 256 },
+    "loraAlpha": { "type": "integer", "minimum": 1, "maximum": 512 },
+    "loraDropout": { "type": "number", "minimum": 0, "maximum": 1 },
+    "targetModules": {
+      "type": "string",
+      "enum": ["attention", "attention_mlp", "explicit"]
+    },
+    "targetModuleList": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "useRslora": { "type": "boolean" },
+    "useDora": { "type": "boolean" },
+    "bias": { "type": "string", "enum": ["none", "all", "lora_only"] },
+    "epochs": { "type": "integer", "minimum": 1, "maximum": 20 },
+    "maxSteps": { "type": "integer", "minimum": 0 },
+    "batchSize": { "type": "integer", "minimum": 1, "maximum": 128 },
+    "gradientAccumulation": { "type": "integer", "minimum": 1, "maximum": 256 },
+    "learningRate": { "type": "number", "minimum": 0, "exclusiveMinimum": 0 },
+    "lrScheduler": {
+      "type": "string",
+      "enum": ["linear", "cosine", "constant", "constant_with_warmup"]
+    },
+    "warmupRatio": { "type": "number", "minimum": 0, "maximum": 1 },
+    "weightDecay": { "type": "number", "minimum": 0, "maximum": 1 },
+    "maxSeqLen": { "type": "integer", "minimum": 8, "maximum": 131072 },
+    "packing": { "type": "boolean" },
+    "seed": { "type": "integer", "minimum": 0 },
+    "precision": { "type": "string", "enum": ["bf16", "fp32"] },
+    "exportQuant": {
+      "type": "string",
+      "enum": ["gguf_q8_0"],
+      "description": "Q8_0 GGUF is the only primary serving quant for generation and embedding models (llama.cpp convert + embedding mode). Q4/Q5 are refused. ONNX is optional/secondary for embeddings."
+    },
+    "assistantOnlyLoss": { "type": "boolean" },
+    "note": { "type": "string" },
+    "dpo": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "beta": { "type": "number", "minimum": 0, "maximum": 1 },
+        "lossType": { "type": "string", "enum": ["sigmoid", "hinge", "ipo"] },
+        "maxPromptLen": { "type": "integer", "minimum": 8, "maximum": 131072 }
+      }
+    }
+  },
+  "if": {
+    "properties": { "targetModules": { "const": "explicit" } },
+    "required": ["targetModules"]
+  },
+  "then": {
+    "required": ["targetModuleList"],
+    "properties": {
+      "targetModuleList": { "type": "array", "minItems": 1 }
+    }
+  }
+}

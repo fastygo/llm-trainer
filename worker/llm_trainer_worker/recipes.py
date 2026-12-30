@@ -21,6 +21,8 @@ SMOKE_RECIPE: dict[str, Any] = {
     "precision": "fp32",
     "device": "cpu",
     "stub": False,
+    "exportQuant": "gguf_q8_0",
+    "assistantOnlyLoss": True,
 }
 
 SMOKE_EMBEDDING_BASE_MODEL = "prajjwal1/bert-tiny"
@@ -39,6 +41,7 @@ SMOKE_EMBEDDING_RECIPE: dict[str, Any] = {
     "pooling": "mean",
     "normalize": True,
     "stub": False,
+    "exportQuant": "gguf_q8_0",
 }
 
 

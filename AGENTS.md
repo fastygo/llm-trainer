@@ -22,6 +22,7 @@ bash scripts/cpu-embedding.sh            # tiny BERT retrievalâ†’embedding runâ†
 python3 -m unittest discover -s worker/tests -v
 LLMTRAINER_ENV=dev LLMTRAINER_OFFLINE=1 ./llm-trainer serve
 ./llm-trainer validate testdata/sample.jsonl
+./llm-trainer validate testdata/recipes/qwen3-1.7b.json
 ./llm-trainer actions
 ./llm-trainer action trainer.preview --input '{}'
 ```
@@ -36,7 +37,7 @@ is only enabled in explicit dev mode. Approve and promote are owner-only (`schem
 - English only in developer-facing surfaces (code, comments, commits, docs, tests, API, MCP tool names/descriptions/errors, CLI). Russian is allowed only in UI locale JSON under `**/locales/*.json`. `scripts/check-english.sh` fails on Cyrillic outside those files.
 - Never commit secrets, API keys, or `data/`.
 - No outbound telemetry.
-- Read `docs/adr/` (including ADR-0007 contract, ADR-0008 autonomous mode, ADR-0009 retrieval records, ADR-0010 base-model catalog) and `docs/slo.md` before changing architecture or adding a hot path.
+- Read `docs/adr/` (including ADR-0007 contract, ADR-0008 autonomous mode, ADR-0009 retrieval records, ADR-0010 base-model catalog, ADR-0011 Q8_0 serving) and `docs/slo.md` before changing architecture or adding a hot path.
 - DRY, KISS, SOLID. Prefer a vertical slice over a shared kitchen-sink helper. OOP only where it fits Go (small interfaces, no struct hierarchies).
 - TDD: tests first for new behavior. A failing test lands in the same change as the implementation.
 - Domain logic lives in `pkg/`. The starter in `internal/app` and `cmd/llm-trainer` only wires stores, mounts, REST/MCP, and the panel.
@@ -73,7 +74,9 @@ Import accepts only records with consent purpose `llm_training`, anonymization s
 - `contracts/llm-trainer/v1/`: published JSON Schema (Draft 2020-12) and SHA256SUMS.
 - `pkg/record`: JSONL record types (`conversation`, `feedback`, `sft`, `dpo`, `retrieval`); validation loads the schema.
 - `docs/contract-v1.md`, `docs/producer-guide.md`, `docs/versioning.md`, `docs/parity-matrix.md`, `docs/base-models.md`.
-- `pkg/basemodel`: train_base / generator / judge / example_synth catalog and 8B cap.
+- `pkg/basemodel`: train_base / generator / judge / example_synth catalog, 8B cap, `ggufConvert`.
+- `pkg/recipe`: LoRA/MNRL recipe schema validation and per-base presets (Q8_0 only).
+- `docs/lora-recipes.md`, `docs/embedding-export.md`.
 - `pkg/provenance`: allow-list and frontier-model filter.
 - `pkg/judge`: eval judge interface, deterministic stub, GigaChat-4-708B client (fake OpenAI server in tests).
 - `pkg/langfuse`: public API adapter (fake server in tests).

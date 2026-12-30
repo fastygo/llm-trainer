@@ -11,5 +11,7 @@
   "maxSeqLen": 64,
   "precision": "fp32",
   "device": "cpu",
-  "stub": false
+  "stub": false,
+  "exportQuant": "gguf_q8_0",
+  "assistantOnlyLoss": true
 }

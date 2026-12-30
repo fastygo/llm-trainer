@@ -46,7 +46,7 @@ func TestPgvectorFakeServer(t *testing.T) {
 	res, err := ad.Reindex(context.Background(), reindex.Spec{
 		Backend: "pgvector", BaseURL: srv.URL, Collection: "pages",
 		Points: []reindex.Point{{ID: "p1", Vector: []float64{0.1, 0.2}}},
-		Recipe: reindex.IndexingRecipe{Dimension: 2, Normalize: true, Pooling: "mean"},
+		Recipe: reindex.IndexingRecipe{Dimension: 2, Normalize: true, Pooling: "mean", ArtifactSHA256: "abc", Quant: "gguf_q8_0"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -84,5 +84,25 @@ func TestHTTPAdapterRefusesEmptyURL(t *testing.T) {
 	ad := &reindex.HTTPAdapter{NameValue: "pgvector"}
 	if _, err := ad.Reindex(context.Background(), reindex.Spec{Backend: "pgvector"}); err == nil {
 		t.Fatal("must not dial a default production host")
+	}
+}
+
+func TestMemoryRefusesMixedArtifacts(t *testing.T) {
+	mem := &reindex.Memory{}
+	r1 := reindex.IndexingRecipe{ArtifactSHA256: "aaa", Quant: "gguf_q8_0"}
+	r2 := reindex.IndexingRecipe{ArtifactSHA256: "bbb", Quant: "gguf_q8_0"}
+	if _, err := mem.Reindex(context.Background(), reindex.Spec{
+		Collection: "godudy", Recipe: r1, Points: []reindex.Point{{ID: "1"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := mem.Reindex(context.Background(), reindex.Spec{
+		Collection: "godudy", Recipe: r2, Points: []reindex.Point{{ID: "2"}},
+	})
+	if err == nil {
+		t.Fatal("mixed artifact hashes must be refused")
+	}
+	if err := reindex.CheckArtifactMatch(r1, r2); err == nil {
+		t.Fatal("CheckArtifactMatch must refuse different hashes")
 	}
 }

@@ -40,6 +40,17 @@ func loadRecordSchema() (*schemaDoc, error) {
 	return schemaRoot, schemaErr
 }
 
+// ValidateDocument checks instance against a Draft 2020-12 schema object from contracts.FS.
+func ValidateDocument(schemaJSON []byte, instance any) error {
+	var m map[string]any
+	if err := json.Unmarshal(schemaJSON, &m); err != nil {
+		return fmt.Errorf("invalid schema JSON: %w", err)
+	}
+	defs, _ := m["$defs"].(map[string]any)
+	doc := &schemaDoc{raw: m, defs: defs}
+	return applySchema(doc, m, instance, "$")
+}
+
 // ValidateAgainstSchema checks instance against the published llm-trainer/v1 JSON Schema.
 func ValidateAgainstSchema(instance any) error {
 	doc, err := loadRecordSchema()
@@ -101,6 +112,9 @@ func applySchema(doc *schemaDoc, schema any, inst any, path string) error {
 			return err
 		}
 		if err := checkString(s, inst, path); err != nil {
+			return err
+		}
+		if err := checkNumber(s, inst, path); err != nil {
 			return err
 		}
 		return nil
@@ -314,6 +328,35 @@ func checkArray(doc *schemaDoc, s map[string]any, inst any, path string) error {
 		if !okOne {
 			return fmt.Errorf("%s: array does not contain required item %v", path, contains)
 		}
+	}
+	return nil
+}
+
+func checkNumber(s map[string]any, inst any, path string) error {
+	var n float64
+	switch v := inst.(type) {
+	case float64:
+		n = v
+	case json.Number:
+		f, err := v.Float64()
+		if err != nil {
+			return nil
+		}
+		n = f
+	default:
+		return nil
+	}
+	if m, ok := s["minimum"].(float64); ok && n < m {
+		return fmt.Errorf("%s: want >= %v (got %v)", path, m, n)
+	}
+	if m, ok := s["maximum"].(float64); ok && n > m {
+		return fmt.Errorf("%s: want <= %v (got %v)", path, m, n)
+	}
+	if m, ok := s["exclusiveMinimum"].(float64); ok && n <= m {
+		return fmt.Errorf("%s: want > %v (got %v)", path, m, n)
+	}
+	if m, ok := s["exclusiveMaximum"].(float64); ok && n >= m {
+		return fmt.Errorf("%s: want < %v (got %v)", path, m, n)
 	}
 	return nil
 }

@@ -10,7 +10,7 @@ operator UI).
 | --- | --- |
 | Default train_base | Qwen3-1.7B (~1.7B) |
 | Hard cap | **8B total parameters, including embeddings** |
-| Export (train_base) | LoRA on BF16 → merge → **GGUF Q8_0** (never Q4) |
+| Export (train_base) | LoRA on BF16 → **GGUF Q8_0** (never Q4). Embeddings use the same Q8_0 GGUF primary (ONNX secondary). Catalog `ggufConvert` flags llama.cpp convert support. |
 
 A run whose `recipe.baseModel` is not a catalog `train_base` at or under 8B is
 refused at `trainer.runs.create`. Embedding runs use the same gate.

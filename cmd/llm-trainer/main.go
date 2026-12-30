@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"embed"
 	"encoding/json"
@@ -11,10 +12,12 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/fastygo/llm-trainer/internal/app"
 	"github.com/fastygo/llm-trainer/pkg/apiclient"
+	"github.com/fastygo/llm-trainer/pkg/recipe"
 	"github.com/fastygo/llm-trainer/pkg/record"
 	"github.com/fastygo/llm-trainer/pkg/trainer"
 )
@@ -88,6 +91,32 @@ func runValidate(args []string) error {
 		return fmt.Errorf("validate: file path is required")
 	}
 	path := fs.Arg(0)
+	if isRecipeFile(path) {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		res := recipe.Validate(raw)
+		if *jsonOut {
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetEscapeHTML(false)
+			if err := enc.Encode(res); err != nil {
+				return err
+			}
+		} else {
+			if res.Valid {
+				fmt.Println("recipe valid")
+			} else {
+				for _, e := range res.Errors {
+					fmt.Println(e)
+				}
+			}
+		}
+		if !res.Valid {
+			os.Exit(1)
+		}
+		return nil
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return err
@@ -133,6 +162,28 @@ func runAction(args []string) error {
 	return nil
 }
 
+func isRecipeFile(path string) bool {
+	low := strings.ToLower(path)
+	if strings.HasSuffix(low, ".jsonl") {
+		return false
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	trim := bytes.TrimSpace(raw)
+	if len(trim) == 0 || trim[0] != '{' {
+		return false
+	}
+	var m map[string]any
+	if json.Unmarshal(trim, &m) != nil {
+		return false
+	}
+	_, hasBase := m["baseModel"]
+	_, hasType := m["type"]
+	return hasBase && !hasType
+}
+
 func envOr(k, fallback string) string {
 	if v := os.Getenv(k); v != "" {
 		return v
@@ -147,6 +198,7 @@ Usage:
   llm-trainer serve
   llm-trainer install
   llm-trainer validate [--json] testdata/sample.jsonl
+  llm-trainer validate [--json] testdata/recipes/qwen3-1.7b.json
   llm-trainer import --file testdata/sample.jsonl --dataset godudy-ds-v0
   llm-trainer actions
   llm-trainer action trainer.preview --input '{}'

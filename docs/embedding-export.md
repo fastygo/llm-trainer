@@ -1,16 +1,27 @@
 # Embedding export
 
-Fine-tuned embedding checkpoints are released as **ONNX** plus the
-sentence-transformers directory. The bundle also includes
-`indexing_recipe.json` (model id/version, dimension, normalization,
-pooling, chunk size/overlap, query and passage prefixes) so the serving
-side can rebuild its index without guessing.
+Fine-tuned embedding checkpoints are released as **GGUF Q8_0** produced by
+llama.cpp `convert_hf_to_gguf.py` + `llama-quantize`. Serving uses llama.cpp
+**embedding mode** (`llama-embedding`). The bundle includes
+`indexing_recipe.json` (model id/version, dimension, normalization, pooling,
+chunk size/overlap, query and passage prefixes, **artifactSha256**, **quant**)
+so the serving side rebuilds its index without guessing.
 
-**GGUF is not supported for embedding models.** llama.cpp conversion
-covers decoder LMs used for SFT/DPO (`gguf_q8_0`). BERT / GTE / BGE /
-Qwen3-Embedding graphs are served as ONNX (or the saved ST modules).
-`trainer.exports.create` rejects `format: gguf_q8_0` on embedding runs.
+**ONNX is optional/secondary.** `trainer.exports.create` still accepts
+`format: onnx` for embeddings. The primary format is `gguf_q8_0`.
 
-Reindex (`trainer.models.reindex`) is owner-only and talks to a pgvector
-or Qdrant adapter. Training and eval never require a vector database;
-CI uses an in-memory adapter and fake HTTP servers.
+The catalog field `ggufConvert` marks bases llama.cpp conversion supports.
+`trainer.exports.create` with `gguf_q8_0` (and `trainer.recipes.validate`)
+refuses unsupported bases with that reason.
+
+Retrieval eval runs on the Q8_0 GGUF artifact (recall/MRR/nDCG vs base) and
+records the FP32/BF16 vs Q8_0 delta against `recipe.q8RegressionThreshold`.
+
+Reindex (`trainer.models.reindex`) is owner-only and talks to a pgvector or
+Qdrant adapter. It must encode with the **same Q8_0 artifact** used for query
+serving. Mixing vectors from a different `artifactSha256` / `quant` is
+refused. Training and eval never require a vector database; CI uses an
+in-memory adapter and fake HTTP servers.
+
+CI installs llama.cpp (`scripts/install-llama-cpp.sh`). Local CPU embedding
+smoke skips only when llama.cpp is unavailable, with an explicit reason.

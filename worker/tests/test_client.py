@@ -18,13 +18,15 @@ if str(ROOT) not in sys.path:
 
 from llm_trainer_worker.client import TrainerClient  # noqa: E402
 from llm_trainer_worker.export import (  # noqa: E402
-    GGUF_EMBEDDING_UNSUPPORTED,
     GGUF_MAGIC,
+    ONNX_SECONDARY,
     convert_to_gguf_q8_0,
     find_llama_quantize,
+    llama_cpp_unavailable_reason,
     write_stub_gguf,
     write_stub_onnx,
 )
+from llm_trainer_worker.sft_mask import MASK_ID, mask_prompt_labels, split_prompt_completion  # noqa: E402
 from llm_trainer_worker.embed import load_retrieval_rows  # noqa: E402
 from llm_trainer_worker.recipes import (  # noqa: E402
     SMOKE_EMBEDDING_RECIPE,
@@ -225,8 +227,9 @@ class WorkerTests(unittest.TestCase):
             metrics = run_training("embedding", {"stub": True, "maxSteps": 2, "baseModel": "x"}, jsonl, out)
             self.assertTrue(metrics["stub"])
             self.assertEqual(metrics["method"], "mnrl")
-            self.assertEqual(metrics["quant"], "onnx")
-            self.assertIn("GGUF", metrics["gguf"])
+            self.assertEqual(metrics["quant"], "gguf_q8_0")
+            self.assertTrue(Path(metrics["artifactPath"]).read_bytes().startswith(GGUF_MAGIC))
+            self.assertTrue(metrics.get("artifactSha256"))
             self.assertTrue(Path(metrics["artifactPath"]).exists())
 
     def test_embedding_smoke_recipe(self) -> None:
@@ -253,10 +256,42 @@ class WorkerTests(unittest.TestCase):
             self.assertEqual(line["id"], "d")
 
     def test_write_stub_onnx_and_gguf_doc(self) -> None:
-        self.assertIn("not supported", GGUF_EMBEDDING_UNSUPPORTED.lower())
+        self.assertIn("optional/secondary", ONNX_SECONDARY.lower())
+        self.assertIn("q8_0", ONNX_SECONDARY.lower())
         with tempfile.TemporaryDirectory() as tmp:
             p = write_stub_onnx(Path(tmp) / "m.onnx")
             self.assertTrue(p.read_bytes().startswith(b"ONNX"))
+
+    def test_mask_prompt_tokens(self) -> None:
+        labels = mask_prompt_labels([1, 2, 3, 4, 5], 3)
+        self.assertEqual(labels, [MASK_ID, MASK_ID, MASK_ID, 4, 5])
+        self.assertTrue(all(x == MASK_ID for x in labels[:3]))
+        self.assertEqual(labels[3:], [4, 5])
+        with self.assertRaises(ValueError):
+            mask_prompt_labels([1, 2], 5)
+
+    def test_split_prompt_completion_masks_prompt_side(self) -> None:
+        prompt, completion = split_prompt_completion(
+            [
+                {"role": "user", "content": "What is YSELF?"},
+                {"role": "assistant", "content": "A personal page."},
+            ],
+            format_chat_prompt=format_chat_prompt,
+        )
+        self.assertIn("What is YSELF?", prompt)
+        self.assertNotIn("A personal page.", prompt)
+        self.assertEqual(completion, "A personal page.")
+        # Fake token ids: prompt then completion. Labels must mask the prompt.
+        fake_full = [10, 11, 12, 20, 21]
+        labels = mask_prompt_labels(fake_full, 3)
+        self.assertEqual(labels[:3], [MASK_ID, MASK_ID, MASK_ID])
+        self.assertEqual(labels[3:], [20, 21])
+
+    def test_llama_cpp_unavailable_reason(self) -> None:
+        with patch.dict(os.environ, {"LLAMA_CPP_DIR": ""}, clear=False):
+            why = llama_cpp_unavailable_reason("")
+            self.assertIsNotNone(why)
+            self.assertIn("unavailable", why.lower())
 
     def test_write_stub_gguf(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

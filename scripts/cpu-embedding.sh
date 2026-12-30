@@ -9,6 +9,15 @@ export LLMTRAINER_DATA="${LLMTRAINER_DATA:-$root/data}"
 export LLMTRAINER_LISTEN="${LLMTRAINER_LISTEN:-127.0.0.1:18081}"
 unset LLMTRAINER_STUB
 
+if ! bash "$root/scripts/require-llama-cpp.sh"; then
+  rc=$?
+  if [[ $rc -eq 2 ]]; then
+    echo "cpu embedding cycle skipped: llama.cpp is unavailable (CI must install it via scripts/install-llama-cpp.sh)"
+    exit 0
+  fi
+  exit $rc
+fi
+
 go build -o llm-trainer ./cmd/llm-trainer
 ./llm-trainer install
 ./llm-trainer import --file testdata/retrieval.jsonl --dataset godudy-ret-v0
