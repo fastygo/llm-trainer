@@ -1,0 +1,156 @@
+package trainer
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"github.com/fastygo/llm-trainer/pkg/record"
+	"github.com/fastygo/server/pkg/domain"
+	"github.com/fastygo/server/pkg/ports"
+)
+
+// ImportReport is the two-stage validation report (Together-style: human-readable reasons).
+type ImportReport struct {
+	DatasetID string         `json:"datasetId"`
+	Accepted  int            `json:"accepted"`
+	Rejected  int            `json:"rejected"`
+	Issues    []record.Issue `json:"issues,omitempty"`
+	ItemIDs   []string       `json:"itemIds,omitempty"`
+}
+
+func (m *Module) handleImportJSONL(ctx context.Context, req ports.ActionRequest) (any, error) {
+	var in struct {
+		DatasetID     string `json:"datasetId"`
+		JSONL         string `json:"jsonl"`
+		CreateDataset bool   `json:"createDataset"`
+		Name          string `json:"name"`
+	}
+	if err := json.Unmarshal(req.Input, &in); err != nil {
+		return nil, fmt.Errorf("%w: invalid import payload", domain.ErrValidation)
+	}
+	if strings.TrimSpace(in.JSONL) == "" {
+		return nil, fmt.Errorf("%w: jsonl is required", domain.ErrValidation)
+	}
+	dsID := strings.TrimSpace(in.DatasetID)
+	if dsID == "" {
+		return nil, fmt.Errorf("%w: datasetId is required", domain.ErrValidation)
+	}
+
+	if _, err := m.svc.GetRecord(ctx, req.Principal, req.DatasetID, ColDatasets, dsID); err != nil {
+		if !in.CreateDataset {
+			return nil, fmt.Errorf("%w: unknown training dataset %q (pass createDataset:true to create it)", domain.ErrNotFound, dsID)
+		}
+		name := in.Name
+		if name == "" {
+			name = dsID
+		}
+		if _, err := m.svc.CreateRecord(ctx, req.Principal, req.DatasetID, ColDatasets, dsID, map[string]any{
+			"name":      name,
+			"status":    "draft",
+			"itemCount": 0,
+		}); err != nil {
+			return nil, err
+		}
+	}
+
+	report := ImportReport{DatasetID: dsID}
+	scanner := bufio.NewScanner(bytes.NewReader([]byte(in.JSONL)))
+	scanner.Buffer(make([]byte, 0, 64*1024), 4<<20)
+	lineNo := 0
+	var accepted []record.Record
+	for scanner.Scan() {
+		lineNo++
+		line := bytes.TrimSpace(scanner.Bytes())
+		if len(line) == 0 {
+			continue
+		}
+		rec, err := record.ParseLine(line)
+		if err != nil {
+			report.Rejected++
+			report.Issues = append(report.Issues, record.Issue{Line: lineNo, Reason: err.Error()})
+			continue
+		}
+		if err := record.Validate(rec); err != nil {
+			report.Rejected++
+			report.Issues = append(report.Issues, record.Issue{Line: lineNo, ID: rec.ID, Reason: err.Error()})
+			continue
+		}
+		accepted = append(accepted, rec)
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("%w: failed to read JSONL: %v", domain.ErrValidation, err)
+	}
+
+	for _, rec := range accepted {
+		id := rec.ID
+		data := itemData(dsID, rec)
+		created, err := m.svc.CreateRecord(ctx, req.Principal, req.DatasetID, ColDatasetItems, id, data)
+		if err != nil {
+			report.Rejected++
+			report.Issues = append(report.Issues, record.Issue{Line: 0, ID: rec.ID, Reason: err.Error()})
+			continue
+		}
+		report.Accepted++
+		report.ItemIDs = append(report.ItemIDs, created.ID)
+	}
+
+	if report.Accepted > 0 {
+		ds, err := m.svc.GetRecord(ctx, req.Principal, req.DatasetID, ColDatasets, dsID)
+		if err == nil {
+			count := asInt64(ds.Data["itemCount"]) + int64(report.Accepted)
+			_, _ = m.svc.PatchRecord(ctx, req.Principal, req.DatasetID, ColDatasets, dsID, map[string]any{"itemCount": count}, ds.Version)
+		}
+	}
+	return report, nil
+}
+
+func itemData(datasetID string, rec record.Record) map[string]any {
+	data := map[string]any{
+		"datasetId":  datasetID,
+		"type":       rec.Type,
+		"recordId":   rec.ID,
+		"messages":   rec.Messages,
+		"provenance": rec.Provenance,
+		"payload":    rec,
+	}
+	if rec.Chosen != nil {
+		data["chosen"] = rec.Chosen
+	}
+	if rec.Rejected != nil {
+		data["rejected"] = rec.Rejected
+	}
+	if rec.Signal != nil {
+		data["signal"] = json.RawMessage(rec.Signal)
+	}
+	if rec.Source != nil {
+		data["source"] = json.RawMessage(rec.Source)
+	}
+	if rec.Consent != nil {
+		data["consent"] = json.RawMessage(rec.Consent)
+	}
+	if rec.Anonymization != nil {
+		data["anonymization"] = json.RawMessage(rec.Anonymization)
+	}
+	if rec.Locale != "" {
+		data["locale"] = rec.Locale
+	}
+	if rec.ProductArea != "" {
+		data["productArea"] = rec.ProductArea
+	}
+	if rec.Split != "" {
+		data["split"] = rec.Split
+	}
+	if rec.Review != nil {
+		var review struct {
+			Status string `json:"status"`
+		}
+		if json.Unmarshal(rec.Review, &review) == nil && review.Status != "" {
+			data["reviewStatus"] = review.Status
+		}
+	}
+	return data
+}

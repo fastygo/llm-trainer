@@ -1,0 +1,15 @@
+{
+  "preset": "smoke",
+  "baseModel": "hf-internal-testing/tiny-random-Qwen2ForCausalLM",
+  "method": "lora",
+  "loraR": 4,
+  "loraAlpha": 8,
+  "epochs": 1,
+  "maxSteps": 3,
+  "batchSize": 1,
+  "learningRate": 0.0002,
+  "maxSeqLen": 64,
+  "precision": "fp32",
+  "device": "cpu",
+  "stub": false
+}

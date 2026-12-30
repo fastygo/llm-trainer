@@ -1,0 +1,20 @@
+node_modules/
+temp/
+data/
+*.db
+*.db-*
+/adminity
+/llm-trainer
+/bin/
+coverage/
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+worker/.venv/
+# Training artifacts
+artifacts/
+*.gguf
+*.safetensors

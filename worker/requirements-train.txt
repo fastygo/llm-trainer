@@ -1,0 +1,13 @@
+# Optional extras for a real (non-stub) training pass.
+# CPU smoke: tiny-random-Qwen2ForCausalLM, a few TRL steps, no GPU.
+# Install in an environment that can reach PyPI and Hugging Face.
+#
+# torch
+# transformers
+# datasets
+# accelerate
+# peft
+# trl
+#
+# llama.cpp is not a pip package here: set LLAMA_CPP_DIR to a checkout that
+# contains convert_hf_to_gguf.py and llama-quantize for GGUF Q8_0.
