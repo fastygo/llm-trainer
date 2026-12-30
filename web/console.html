@@ -113,7 +113,9 @@
         <div class="group">Langfuse-like</div>
         <button data-view="datasets" class="active">Datasets</button>
         <button data-view="items">Dataset items</button>
+        <button data-view="retrieval">Retrieval</button>
         <button data-view="experiments">Experiments</button>
+        <button data-view="embeddingEval">Embedding eval</button>
         <button data-view="scores">Scores</button>
         <button data-view="queues">Annotation queues</button>
         <button data-view="scoreconfig">Score configs</button>
@@ -242,11 +244,50 @@
       const views = {
         datasets: async () => { const d = await list("datasets"); heading("Datasets"); table(["name","version","status","itemCount"], d.records, r => openDetail(r.data.name, r)); },
         items: async () => { const d = await list("dataset_items"); heading("Dataset items"); table(["recordId","type","datasetId","reviewStatus","split"], d.records, r => openDetail(r.data.recordId, r)); },
+        retrieval: async () => {
+          const d = await list("dataset_items");
+          const rows = (d.records || []).filter(function (r) { return r.data && r.data.type === "retrieval"; });
+          heading("Retrieval datasets", "Query / positives / hard negatives. Mine BM25 negatives, then train an embedding run.");
+          table(["recordId","datasetId","split"], rows, r => {
+            openDetail(r.data.recordId, r);
+            const q = r.data.query || (r.data.payload && r.data.payload.query) || {};
+            detail.appendChild(h("p", { text: "Query: " + fmt(q.text || q) }));
+            const mine = h("button", { className: "btn", text: "Mine hard negatives" });
+            mine.onclick = async function () {
+              await action("trainer.datasets.mine_hard_negatives", { datasetId: r.data.datasetId, k: 4, method: "bm25" });
+              views.retrieval();
+            };
+            detail.appendChild(mine);
+          });
+          const row = h("div", { className: "row" });
+          const mk = h("button", { className: "btn", text: "Create embedding run" });
+          mk.onclick = async function () {
+            const dsid = rows[0] && rows[0].data ? rows[0].data.datasetId : "godudy-ret-v0";
+            await action("trainer.runs.create", { type: "embedding", datasetId: dsid, recipe: { preset: "smoke", method: "mnrl" } });
+            views.runs();
+          };
+          row.appendChild(mk);
+          el.appendChild(row);
+        },
         experiments: async () => { const d = await list("experiments"); heading("Experiments"); table(["name","suiteId","status"], d.records, r => openDetail(r.data.name, r)); },
+        embeddingEval: async () => {
+          const d = await list("experiments");
+          const rows = (d.records || []).filter(function (r) {
+            const s = (r.data && r.data.summary) || {};
+            return s.kind === "retrieval" || (r.data && r.data.name && String(r.data.name).indexOf("retrieval") === 0);
+          });
+          heading("Embedding eval", "Trainer-encoded in-memory cosine: recall@k, MRR@10, nDCG@10. Promote only if the candidate beats the base model. Caller vectors are diagnostic-only.");
+          table(["name","status"], rows, r => {
+            openDetail(r.data.name, r);
+            const s = r.data.summary || {};
+            detail.appendChild(h("p", { text: "MRR@10 " + fmt(s.mrrAt10) + "  nDCG@10 " + fmt(s.ndcgAt10) + "  recall@k " + fmt(s.recallAtK) }));
+            detail.appendChild(h("p", { text: "beatsBase: " + fmt(s.beatsBase) + "  passed: " + fmt(s.passed) }));
+          });
+        },
         scores: async () => { const d = await list("scores"); heading("Scores"); table(["experimentId","caseId","axis","value","judge"], d.records, r => openDetail("Score", r)); },
         models: async () => {
           const d = await list("models");
-          heading("Model registry", "Promote after a passing arena. One promoted model per channel. Export GGUF Q8_0 then bundle.");
+          heading("Model registry", "Promote after a passing arena (generation) or retrieval eval that beats the base embedding. Export GGUF Q8_0 for SFT/DPO, ONNX for embeddings, then bundle.");
           table(["name","baseModel","promoted","channel","quant","runId"], d.records, r => {
             openDetail(r.data.name, r);
             const row = h("div", { className: "row" });
@@ -262,7 +303,7 @@
             detail.appendChild(row);
           });
         },
-        exports: async () => { const d = await list("exports"); heading("Export (GGUF Q8_0)"); table(["modelId","format","status","path"], d.records, r => openDetail("Export", r)); },
+        exports: async () => { const d = await list("exports"); heading("Export (ONNX for embeddings, GGUF Q8_0 for SFT/DPO)"); table(["modelId","format","status","path"], d.records, r => openDetail("Export", r)); },
         bundles: async () => { const d = await list("bundles"); heading("Bundle"); table(["name","modelId","status","path"], d.records, r => openDetail(r.data.name, r)); },
         queues: async () => {
           const suites = await list("eval_suites");
@@ -363,7 +404,8 @@
           const row = h("div", { className: "row" });
           const imp = h("button", { className: "btn", id: "imp", text: "Import" });
           const mk = h("button", { className: "btn secondary", id: "mk", text: "Create smoke SFT run" });
-          row.appendChild(imp); row.appendChild(mk);
+          const emb = h("button", { className: "btn secondary", id: "emb", text: "Create embedding run" });
+          row.appendChild(imp); row.appendChild(mk); row.appendChild(emb);
           el.appendChild(row);
           const out = h("pre", { id: "out" });
           el.appendChild(out);
@@ -384,6 +426,11 @@
           };
           mk.onclick = async () => {
             const r = await action("trainer.runs.create", { type: "sft", datasetId: dsid.value, recipe: { preset: "smoke" } });
+            out.textContent = JSON.stringify(r, null, 2);
+            views.preview();
+          };
+          emb.onclick = async () => {
+            const r = await action("trainer.runs.create", { type: "embedding", datasetId: dsid.value, recipe: { preset: "smoke", method: "mnrl" } });
             out.textContent = JSON.stringify(r, null, 2);
             views.preview();
           };

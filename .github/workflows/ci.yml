@@ -127,3 +127,39 @@ jobs:
           HF_HUB_OFFLINE: "1"
           TRANSFORMERS_OFFLINE: "1"
         run: bash scripts/cpu-cycle.sh
+
+  cpu-embedding:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GOWORK: "off"
+      GOPRIVATE: github.com/fastygo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: pin and install training extras
+        env:
+          HF_HOME: ${{ runner.temp }}/hf
+        run: pip install -r worker/requirements-train.txt
+      - name: materialize tiny BERT
+        env:
+          HF_HUB_OFFLINE: "1"
+          TRANSFORMERS_OFFLINE: "1"
+          TINY_BERT: ${{ runner.temp }}/tiny-bert
+        run: python3 scripts/make_tiny_bert.py --out "$TINY_BERT"
+      - name: embedding CPU cycle
+        env:
+          LLMTRAINER_ENV: dev
+          LLMTRAINER_OFFLINE: "1"
+          LLMTRAINER_DATA: ${{ runner.temp }}/trainer-data
+          LLMTRAINER_LISTEN: 127.0.0.1:18081
+          LLMTRAINER_SMOKE_MODEL: ${{ runner.temp }}/tiny-bert
+          HF_HOME: ${{ runner.temp }}/hf
+          HF_HUB_OFFLINE: "1"
+          TRANSFORMERS_OFFLINE: "1"
+        run: bash scripts/cpu-embedding.sh
