@@ -15,7 +15,7 @@ func (m *Module) Bind(model entity.Model) (ports.ModuleBinding, error) {
 		Collection(ColEvalSuites).Collection(ColEvalCases).
 		Collection(ColExperiments).Collection(ColScores).
 		Collection(ColRuns).Collection(ColModels).Collection(ColAdapters).
-		Collection(ColExports).Collection(ColBundles)
+		Collection(ColSweeps).Collection(ColExports).Collection(ColBundles)
 	r.Field(ColRuns, "status", "enum").Values(ColRuns, "status",
 		StatusPendingApproval, StatusQueued, StatusRunning, StatusSucceeded, StatusFailed, StatusRejected, StatusCancelled)
 	r.Field(ColRuns, "approvalState", "enum").Values(ColRuns, "approvalState",
@@ -32,6 +32,7 @@ func (m *Module) Bind(model entity.Model) (ports.ModuleBinding, error) {
 			{Collection: ColRuns, Managed: true},
 			{Collection: ColModels, Managed: true},
 			{Collection: ColAdapters, Managed: true},
+			{Collection: ColSweeps, Managed: true},
 			{Collection: ColExports, Managed: true},
 			{Collection: ColBundles, Managed: true},
 		},
@@ -53,6 +54,9 @@ func (m *Module) Bind(model entity.Model) (ports.ModuleBinding, error) {
 			domain.FieldIndex(ColAdapters, "parentAdapterId"),
 			domain.FieldIndex(ColAdapters, "modelId"),
 			domain.FieldIndex(ColAdapters, "status"),
+			domain.FieldIndex(ColSweeps, "status"),
+			domain.FieldIndex(ColSweeps, "datasetId"),
+			domain.FieldIndex(ColRuns, "sweepId"),
 			domain.FieldIndex(ColExperiments, "modelId"),
 		},
 	}, nil

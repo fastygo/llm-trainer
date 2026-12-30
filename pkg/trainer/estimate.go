@@ -37,6 +37,9 @@ type Recipe struct {
 	AssistantOnlyLoss     bool     `json:"assistantOnlyLoss,omitempty"`
 	TargetModules         string   `json:"targetModules,omitempty"`
 	TargetModuleList      []string `json:"targetModuleList,omitempty"`
+	SweepID               string   `json:"sweepId,omitempty"`
+	EarlyStoppingPatience int      `json:"earlyStoppingPatience,omitempty"`
+	OverfitRatio          float64  `json:"overfitRatio,omitempty"`
 }
 
 // Estimate is a planning figure, not a quote.
@@ -214,6 +217,9 @@ func defaultRecipe(in Recipe) Recipe {
 		s.Stub = in.Stub
 		s.FromRunID = in.FromRunID
 		s.FromAdapterID = in.FromAdapterID
+		s.SweepID = in.SweepID
+		s.EarlyStoppingPatience = in.EarlyStoppingPatience
+		s.OverfitRatio = in.OverfitRatio
 		if in.BaseModel != "" {
 			s.BaseModel = in.BaseModel
 		}
@@ -276,6 +282,9 @@ func defaultEmbeddingRecipe(in Recipe) Recipe {
 		s.Stub = in.Stub
 		s.FromRunID = in.FromRunID
 		s.FromAdapterID = in.FromAdapterID
+		s.SweepID = in.SweepID
+		s.EarlyStoppingPatience = in.EarlyStoppingPatience
+		s.OverfitRatio = in.OverfitRatio
 		if in.BaseModel != "" {
 			s.BaseModel = in.BaseModel
 		}

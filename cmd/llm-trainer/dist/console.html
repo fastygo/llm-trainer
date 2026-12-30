@@ -123,6 +123,7 @@
         <div class="group">Training</div>
         <button data-view="runs">Runs</button>
         <button data-view="adapters">Adapters</button>
+        <button data-view="sweeps">Sweeps</button>
         <button data-view="preview">Training preview</button>
         <button data-view="ops">Operations</button>
         <button data-view="models">Model registry</button>
@@ -311,6 +312,23 @@
             detail.appendChild(row);
           });
         },
+        sweeps: async () => {
+          const d = await list("sweeps");
+          heading("r×LR sweeps", "Bounded LoRA rank × learning-rate grid. Trials stay pending_approval until the owner approves GPU spend. Compare picks the lowest val loss that did not overfit.");
+          table(["name","status","maxTrials","winnerRunId"], d.records, r => {
+            openDetail(r.data.name, r);
+            const row = h("div", { className: "row" });
+            const ap = h("button", { className: "btn", text: "Approve sweep" });
+            const cmp = h("button", { className: "btn secondary", text: "Compare" });
+            ap.onclick = async function () { await action("trainer.sweeps.approve", { sweepId: r.id }); views.sweeps(); };
+            cmp.onclick = async function () {
+              const out = await action("trainer.sweeps.compare", { sweepId: r.id });
+              detail.appendChild(h("pre", { text: fmt(out) }));
+            };
+            row.appendChild(ap); row.appendChild(cmp);
+            detail.appendChild(row);
+          });
+        },
         models: async () => {
           const d = await list("models");
           heading("Model registry", "Generation: eval adapter (base Q8_0 + LoRA), owner merge to Q8_0, then promote. Embeddings: retrieval eval that beats the base, then promote.");
@@ -480,6 +498,9 @@
             "trainer.adapters.compare",
             "trainer.adapters.merge",
             "trainer.adapters.continue",
+            "trainer.sweeps.create",
+            "trainer.sweeps.approve",
+            "trainer.sweeps.compare",
             "trainer.models.reindex",
             "trainer.exports.create",
             "trainer.bundles.create",

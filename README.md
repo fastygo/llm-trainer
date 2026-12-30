@@ -92,7 +92,7 @@ Import requires consent purpose `llm_training`, anonymization other than `none`,
 
 ## Eval arena
 
-`trainer.eval.arena` scores `holdout_eval` and `unseen` cases with the configured judge (stub or GigaChat). Generation fine-tunes register a versioned adapter (`trainer.adapters.eval` / `compare` / `merge` / `continue`). Eval is base Q8_0 + LoRA; owner-only merge produces the serving GGUF. `trainer.models.promote` refuses until the model is merged Q8_0 and the latest arena passes the threshold (default 0.7). See [docs/adapters.md](docs/adapters.md).
+`trainer.eval.arena` scores `holdout_eval` and `unseen` cases with the configured judge (stub or GigaChat). Generation fine-tunes register a versioned adapter (`trainer.adapters.eval` / `compare` / `merge` / `continue`). Eval is base Q8_0 + LoRA; owner-only merge produces the serving GGUF. `trainer.models.promote` refuses until the model is merged Q8_0 and the latest arena passes the threshold (default 0.7). See [docs/adapters.md](docs/adapters.md). Bounded r×LR sweeps (`trainer.sweeps.create` / `approve` / `compare`) stay pending until owner approval; see [docs/sweeps.md](docs/sweeps.md).
 
 ## Bundle
 

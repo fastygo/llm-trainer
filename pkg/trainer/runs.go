@@ -127,6 +127,9 @@ func (m *Module) handleRunCreate(ctx context.Context, req ports.ActionRequest) (
 	if strings.TrimSpace(recipe.FromAdapterID) != "" {
 		runData["fromAdapterId"] = recipe.FromAdapterID
 	}
+	if strings.TrimSpace(recipe.SweepID) != "" {
+		runData["sweepId"] = recipe.SweepID
+	}
 	rec, err := m.svc.CreateRecord(ctx, req.Principal, req.DatasetID, ColRuns, "", runData)
 	if err != nil {
 		return nil, err
@@ -303,6 +306,7 @@ func (m *Module) handleRunReport(ctx context.Context, req ports.ActionRequest) (
 		patch["leaseUntil"] = m.clock().Add(m.ttl()).Format(time.RFC3339)
 	}
 	if in.Metrics != nil {
+		annotateOverfit(in.Metrics, recipeFromAny(rec.Data["recipe"]))
 		patch["metrics"] = in.Metrics
 	}
 	if in.Error != "" {

@@ -17,6 +17,9 @@
     "judge": { "type": "string" },
     "fromRunId": { "type": "string" },
     "fromAdapterId": { "type": "string" },
+    "sweepId": { "type": "string" },
+    "earlyStoppingPatience": { "type": "integer", "minimum": 0, "maximum": 50 },
+    "overfitRatio": { "type": "number", "minimum": 0, "maximum": 10 },
     "promoteThreshold": { "type": "number", "minimum": 0, "maximum": 1 },
     "q8RegressionThreshold": {
       "type": "number",

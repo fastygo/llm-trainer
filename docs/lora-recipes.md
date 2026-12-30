@@ -38,6 +38,7 @@ Presets and VRAM estimates assume **Q8_0** for serving (~1 byte/param).
 
 Generation train keeps the PEFT adapter. Merge + Q8_0 convert run after
 owner-approved `trainer.adapters.merge`. See [docs/adapters.md](adapters.md).
+Bounded r×LR search: [docs/sweeps.md](sweeps.md).
 
 ## Q8_0 eval gate
 
