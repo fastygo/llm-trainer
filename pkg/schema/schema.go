@@ -18,7 +18,7 @@ func ParseAndValidate(raw json.RawMessage) (entity.Model, string, error) {
 // EntityModel returns the LLM Trainer Entity v3 schema.
 //
 // Vocabulary follows Langfuse (datasets, dataset items, experiments, scores) plus
-// training-only collections (runs, adapters, models, exports, bundles).
+// training-only collections (runs, adapters, sweeps, models, exports, bundles).
 func EntityModel() json.RawMessage {
 	return json.RawMessage(entityModelJSON)
 }
@@ -149,7 +149,27 @@ const entityModelJSON = `{
         {"name": "adapterPath", "type": "string"},
         {"name": "fromAdapterId", "type": "string"},
         {"name": "outputAdapterId", "type": "string"},
+        {"name": "sweepId", "type": "string"},
         {"name": "gpu", "type": "json"}
+      ]
+    },
+    {
+      "name": "sweeps",
+      "fields": [
+        {"name": "name", "type": "string", "required": true},
+        {"name": "datasetId", "type": "string"},
+        {"name": "type", "type": "string"},
+        {"name": "status", "type": "enum", "options": [{"value": "pending_approval"}, {"value": "approved"}, {"value": "completed"}, {"value": "cancelled"}]},
+        {"name": "recipe", "type": "json"},
+        {"name": "ranks", "type": "json"},
+        {"name": "learningRates", "type": "json"},
+        {"name": "runIds", "type": "json"},
+        {"name": "maxTrials", "type": "integer"},
+        {"name": "winnerRunId", "type": "string"},
+        {"name": "summary", "type": "json"},
+        {"name": "estimateCostUsd", "type": "number"},
+        {"name": "estimateSeconds", "type": "integer"},
+        {"name": "requiresGpu", "type": "boolean"}
       ]
     },
     {

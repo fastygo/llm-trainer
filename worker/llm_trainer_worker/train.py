@@ -165,9 +165,11 @@ def run_training(
         write_stub_gguf(gguf_path, f"stub {run_type} {recipe.get('baseModel', '')}")
         return {
             "loss": 0.0,
+            "eval_loss": 0.0,
             "steps": int(recipe.get("maxSteps") or 1),
             "stub": True,
             "merged": False,
+            "overfit": False,
             "artifactPath": str(gguf_path),
             "adapterPath": str(adapter_dir),
             "quant": "gguf_q8_0",
@@ -290,11 +292,16 @@ def _train_hf(
             "eval_strategy": "steps",
             "eval_steps": 1,
             "load_best_model_at_end": True,
-            "metric_for_best_model": "loss",
+            "metric_for_best_model": "eval_loss",
+            "greater_is_better": False,
             "save_strategy": "steps",
             "save_steps": 1,
             "save_total_limit": 1,
         }
+        patience = int(recipe.get("earlyStoppingPatience") or 2)
+        if patience > 0:
+            from transformers import EarlyStoppingCallback
+            callbacks.append(EarlyStoppingCallback(early_stopping_patience=patience))
 
     if run_type == "dpo":
         args = DPOConfig(
@@ -356,7 +363,8 @@ def _train_hf(
     trainer.train()
     model.save_pretrained(adapter_dir)
     persist_tokenizer(tok, adapter_dir, base, orig_max_len)
-    return adapter_dir, adapter_dir, _metrics_from_trainer(trainer, max_steps)
+    ratio = float(recipe.get("overfitRatio") or 0.2)
+    return adapter_dir, adapter_dir, _metrics_from_trainer(trainer, max_steps, overfit_ratio=ratio)
 
 
 def merge_lora_to_q8(
@@ -439,7 +447,16 @@ def _guess_targets(model: Any) -> list[str]:
     return ["q_proj", "v_proj"]
 
 
-def _metrics_from_trainer(trainer: Any, max_steps: int) -> dict[str, Any]:
+def overfit_flag(train_loss: float, eval_loss: float, ratio: float = 0.2) -> bool:
+    """True when val loss exceeds train loss by more than ratio (default 20%)."""
+    if train_loss is None or eval_loss is None:
+        return False
+    if train_loss <= 0:
+        return False
+    return eval_loss > train_loss * (1.0 + ratio)
+
+
+def _metrics_from_trainer(trainer: Any, max_steps: int, overfit_ratio: float = 0.2) -> dict[str, Any]:
     """Report the trainer's real train_loss (not 0.0 from a summary row that only has step)."""
     state = getattr(trainer, "state", None)
     hist = list(getattr(state, "log_history", None) or [])
@@ -462,6 +479,8 @@ def _metrics_from_trainer(trainer: Any, max_steps: int) -> dict[str, Any]:
     out: dict[str, Any] = {"loss": loss, "steps": steps}
     if eval_loss is not None:
         out["eval_loss"] = eval_loss
+        out["overfit"] = overfit_flag(loss, eval_loss, overfit_ratio)
+        out["overfitRatio"] = overfit_ratio
     return out
 
 

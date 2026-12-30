@@ -11,6 +11,7 @@
   "nav.compare": "Experiment comparison",
   "nav.runs": "Runs",
   "nav.adapters": "Adapters",
+  "nav.sweeps": "Sweeps",
   "nav.preview": "Training preview",
   "nav.ops": "Operations",
   "nav.models": "Model registry",

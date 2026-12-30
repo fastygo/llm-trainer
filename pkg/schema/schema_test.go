@@ -16,7 +16,7 @@ func TestEntityModelParses(t *testing.T) {
 	}
 	want := []string{
 		"datasets", "dataset_items", "dataset_versions", "eval_suites", "eval_cases",
-		"experiments", "scores", "runs", "adapters", "models", "exports", "bundles",
+		"experiments", "scores", "runs", "adapters", "sweeps", "models", "exports", "bundles",
 	}
 	for _, name := range want {
 		if _, ok := model.CollectionByName(name); !ok {
@@ -31,7 +31,7 @@ func TestEntityModelParses(t *testing.T) {
 	for _, f := range runs.Fields {
 		names[f.Name] = true
 	}
-	for _, f := range []string{"leaseToken", "leaseUntil", "workerId", "datasetVersionId", "datasetVersionHash", "trainRecordIds", "evalSuiteId", "fromAdapterId", "outputAdapterId"} {
+	for _, f := range []string{"leaseToken", "leaseUntil", "workerId", "datasetVersionId", "datasetVersionHash", "trainRecordIds", "evalSuiteId", "fromAdapterId", "outputAdapterId", "sweepId"} {
 		if !names[f] {
 			t.Errorf("runs missing field %s", f)
 		}

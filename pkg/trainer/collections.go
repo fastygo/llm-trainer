@@ -18,6 +18,7 @@ const (
 	ColRuns            = "runs"
 	ColModels          = "models"
 	ColAdapters        = "adapters"
+	ColSweeps          = "sweeps"
 	ColExports         = "exports"
 	ColBundles         = "bundles"
 )

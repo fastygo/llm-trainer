@@ -45,6 +45,7 @@ from llm_trainer_worker.train import (  # noqa: E402
     dump_items_jsonl,
     format_chat_prompt,
     merge_lora_to_q8,
+    overfit_flag,
     persist_tokenizer,
     peft_adapter_load_kwargs,
     run_training,
@@ -154,6 +155,11 @@ class WorkerTests(unittest.TestCase):
         metrics = _metrics_from_trainer(Trainer(), 2)
         self.assertAlmostEqual(metrics["loss"], 1.1)
         self.assertEqual(metrics["steps"], 2)
+
+    def test_overfit_flag(self) -> None:
+        self.assertFalse(overfit_flag(0.4, 0.42, 0.2))
+        self.assertTrue(overfit_flag(0.2, 0.55, 0.2))
+        self.assertFalse(overfit_flag(0.0, 0.5, 0.2))
 
     def test_peft_adapter_reload_is_trainable(self) -> None:
         self.assertTrue(peft_adapter_load_kwargs().get("is_trainable"))

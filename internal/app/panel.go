@@ -72,6 +72,7 @@ func registerPanelRoutes(rt *Runtime) {
 	rt.Panel.AddFieldPolicy(panel.FieldPolicy{Dataset: ds, Collection: trainer.ColDatasetItems})
 	rt.Panel.AddFieldPolicy(panel.FieldPolicy{Dataset: ds, Collection: trainer.ColModels})
 	rt.Panel.AddFieldPolicy(panel.FieldPolicy{Dataset: ds, Collection: trainer.ColAdapters})
+	rt.Panel.AddFieldPolicy(panel.FieldPolicy{Dataset: ds, Collection: trainer.ColSweeps})
 	rt.Panel.AddFieldPolicy(panel.FieldPolicy{Dataset: ds, Collection: trainer.ColExports})
 	rt.Panel.AddFieldPolicy(panel.FieldPolicy{Dataset: ds, Collection: trainer.ColBundles})
 
@@ -89,6 +90,7 @@ func registerPanelRoutes(rt *Runtime) {
 	badge(trainer.ColScores, "axis")
 	badge(trainer.ColModels, "quant")
 	badge(trainer.ColAdapters, "status")
+	badge(trainer.ColSweeps, "status")
 	badge(trainer.ColExports, "status", "format")
 	badge(trainer.ColBundles, "status")
 	rt.Panel.AddFieldPresentation(panel.FieldPresentation{
