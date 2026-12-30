@@ -47,11 +47,20 @@ def run_once(client: TrainerClient, artifacts: Path, worker_id: str | None = Non
             artifact_path=str(metrics.get("artifactPath") or ""),
             actual_seconds=max(elapsed, 1),
             quant=str(metrics.get("quant") or "gguf_q8_0"),
+            worker_id=wid,
+            lease_token=str(data.get("leaseToken") or rec.get("leaseToken") or ""),
         )
         return {"runId": run_id, "status": "succeeded", "metrics": metrics}
     except Exception as exc:  # noqa: BLE001 — worker must always report failure
         elapsed = int(time.time() - started)
-        client.report(run_id, "failed", error=str(exc), actual_seconds=max(elapsed, 1))
+        client.report(
+            run_id,
+            "failed",
+            error=str(exc),
+            actual_seconds=max(elapsed, 1),
+            worker_id=wid,
+            lease_token=str(data.get("leaseToken") or rec.get("leaseToken") or ""),
+        )
         return {"runId": run_id, "status": "failed", "error": str(exc)}
 
 

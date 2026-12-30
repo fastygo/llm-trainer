@@ -36,7 +36,29 @@ func setup(t *testing.T) (*service.CoreService, *trainer.Module, domain.Principa
 		t.Fatal(err)
 	}
 	svc.RequireMounts()
+	mod.SetBundleRoot(t.TempDir())
 	return svc, mod, admin
+}
+
+func seedArenaCases(t *testing.T, svc *service.CoreService, admin domain.Principal, suiteID string) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := svc.CreateRecord(ctx, admin, testServerDataset, trainer.ColEvalSuites, suiteID, map[string]any{
+		"name": suiteID, "status": "active",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, split := range []string{trainer.SplitHoldoutEval, trainer.SplitUnseen} {
+		if _, err := svc.CreateRecord(ctx, admin, testServerDataset, trainer.ColEvalCases, "", map[string]any{
+			"suiteId":  suiteID,
+			"input":    "What is YSELF?",
+			"expected": "A personal page.",
+			"axis":     "clarity",
+			"split":    split,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func mustJSON(t *testing.T, v any) json.RawMessage {

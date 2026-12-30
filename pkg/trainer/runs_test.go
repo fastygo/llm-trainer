@@ -84,6 +84,7 @@ func TestRunApprovalStateMachine(t *testing.T) {
 		"metrics":       map[string]any{"loss": 0.1},
 		"artifactPath":  "artifacts/smoke/model.gguf",
 		"actualSeconds": 4,
+		"workerId":      "worker-1",
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -97,6 +98,22 @@ func TestRunApprovalStateMachine(t *testing.T) {
 	}
 
 	modelID := rec.Data["outputModelId"].(string)
+	if _, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.models.promote", mustJSON(t, map[string]any{
+		"modelId": modelID,
+	})); err == nil {
+		t.Fatal("promote before a passing arena must fail")
+	}
+	seedArenaCases(t, svc, admin, "holdout-v0")
+	arena, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.eval.arena", mustJSON(t, map[string]any{
+		"suiteId": "holdout-v0",
+		"modelId": modelID,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !arena.(map[string]any)["passed"].(bool) {
+		t.Fatalf("stub arena should pass: %+v", arena)
+	}
 	promoted, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.models.promote", mustJSON(t, map[string]any{
 		"modelId": modelID,
 	}))

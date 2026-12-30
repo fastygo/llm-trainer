@@ -20,6 +20,13 @@ LLMTRAINER_STUB=1 PYTHONPATH=worker python3 -m llm_trainer_worker \
 The stub writes a GGUF-magic marker file under `artifacts/<runId>/model.gguf`
 and reports `succeeded`. It does not download weights.
 
+A real CPU pass (tiny-random Qwen2, TRL LoRA) is documented in `docs/cpu-smoke.md`.
+PR CI does not run it. Trigger the `cpu-smoke` GitHub Actions job with `workflow_dispatch`
+when you want that path on a runner that can reach Hugging Face.
+
+Claim takes an exclusive lease (`leaseToken`, `leaseUntil`). Two workers cannot hold
+the same run. Report sends `workerId` so a stolen lease cannot be finished by the loser.
+
 ## Real training
 
 ```sh

@@ -18,7 +18,7 @@ func TestAPIMCPParityImportAndApprove(t *testing.T) {
 	api := httpapi.NewHandler(svc, httpapi.Config{OfflineMode: true})
 	mcpH := mcp.NewHandler(svc, func(*http.Request) domain.Principal { return domain.OfflinePrincipal{} })
 
-	if n := len(mod.MCPTools()); n < 8 {
+	if n := len(mod.MCPTools()); n < 10 {
 		t.Fatalf("expected MCP tools for core operations, got %d", n)
 	}
 
@@ -109,5 +109,11 @@ func TestAPIMCPParityImportAndApprove(t *testing.T) {
 	}
 	if !bytes.Contains(listRec.Body.Bytes(), []byte("trainer.import_jsonl")) {
 		t.Fatalf("tools/list missing trainer.import_jsonl: %s", listRec.Body.String())
+	}
+	if !bytes.Contains(listRec.Body.Bytes(), []byte("trainer.eval.arena")) {
+		t.Fatalf("tools/list missing trainer.eval.arena: %s", listRec.Body.String())
+	}
+	if !bytes.Contains(listRec.Body.Bytes(), []byte("trainer.preview")) {
+		t.Fatalf("tools/list missing trainer.preview: %s", listRec.Body.String())
 	}
 }

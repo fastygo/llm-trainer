@@ -79,6 +79,8 @@ Environment:
   LLMTRAINER_DSN       sqlite://... or postgres://...
   LLMTRAINER_LISTEN    listen address (default 127.0.0.1:8080)
   LLMTRAINER_OFFLINE   1 (default) uses OfflinePrincipal for REST/MCP
+  LLMTRAINER_PATH      panel path (default /admin)
   CLOUDRU_API_KEY      GigaChat judge key (optional; stub is the default)
+  LLAMA_CPP_DIR        llama.cpp checkout for real GGUF Q8_0 conversion
 `, app.Version)
 }

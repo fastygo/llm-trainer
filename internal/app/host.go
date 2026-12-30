@@ -33,7 +33,7 @@ func (h httpHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func newConsole(ui fs.FS) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if ui != nil {
-			if b, err := fs.ReadFile(ui, "index.html"); err == nil {
+			if b, err := fs.ReadFile(ui, "console.html"); err == nil {
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				w.Header().Set("Cache-Control", "no-store")
 				_, _ = w.Write(b)

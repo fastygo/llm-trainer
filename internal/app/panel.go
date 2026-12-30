@@ -8,6 +8,7 @@ import (
 
 	"github.com/fastygo/core/panel"
 	"github.com/fastygo/llm-trainer/pkg/schema"
+	"github.com/fastygo/llm-trainer/pkg/trainer"
 	"github.com/fastygo/server/pkg/domain"
 )
 
@@ -17,6 +18,10 @@ var trainerPanelActions = map[string]string{
 	"runs-approve": "trainer.runs.approve",
 	"runs-reject":  "trainer.runs.reject",
 	"runs-cancel":  "trainer.runs.cancel",
+	"eval-arena":   "trainer.eval.arena",
+	"preview":      "trainer.preview",
+	"promote":      "trainer.models.promote",
+	"bundle":       "trainer.bundles.create",
 }
 
 func registerPanelRoutes(rt *Runtime) {
@@ -51,13 +56,67 @@ func registerPanelRoutes(rt *Runtime) {
 			writeJSON(w, http.StatusOK, map[string]any{"action": action, "result": out})
 		})
 	}
+	rt.Panel.HandleAPI("trainer", "GET /api/modules/trainer/{dataset}/preview", func(w http.ResponseWriter, r *http.Request, s panel.Session) {
+		out, err := rt.Panel.ExecuteModuleAction(r.Context(), s, r.PathValue("dataset"), "trainer.preview", []byte("{}"))
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": map[string]string{"message": err.Error()}})
+			return
+		}
+		writeJSON(w, http.StatusOK, out)
+	})
+
+	rt.Panel.RegisterPlugin(panel.ExternalPlugin{
+		Name:  "preview",
+		Label: "Training preview",
+		Icon:  "sparkles",
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			out, err := rt.Svc.ExecuteAction(r.Context(), domain.OfflinePrincipal{}, schema.DefaultDatasetID, "trainer.preview", []byte("{}"))
+			if err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]any{"error": map[string]string{"message": err.Error()}})
+				return
+			}
+			writeJSON(w, http.StatusOK, out)
+		}),
+	})
+
+	ds := schema.DefaultDatasetID
+	rt.Panel.AddFieldPolicy(panel.FieldPolicy{Dataset: ds, Collection: trainer.ColRuns})
+	rt.Panel.AddFieldPolicy(panel.FieldPolicy{Dataset: ds, Collection: trainer.ColDatasetItems})
+	rt.Panel.AddFieldPolicy(panel.FieldPolicy{Dataset: ds, Collection: trainer.ColModels})
+	rt.Panel.AddFieldPolicy(panel.FieldPolicy{Dataset: ds, Collection: trainer.ColExports})
+	rt.Panel.AddFieldPolicy(panel.FieldPolicy{Dataset: ds, Collection: trainer.ColBundles})
+
+	badge := func(col string, fields ...string) {
+		hints := map[string]panel.FieldDisplayHint{}
+		for _, f := range fields {
+			hints[f] = panel.FieldDisplayHint{Display: "badge", Filterable: true}
+		}
+		rt.Panel.AddFieldPresentation(panel.FieldPresentation{Dataset: ds, Collection: col, Fields: hints})
+	}
+	badge(trainer.ColRuns, "status", "approvalState", "type")
+	badge(trainer.ColDatasets, "status")
+	badge(trainer.ColDatasetItems, "type", "reviewStatus", "split")
+	badge(trainer.ColExperiments, "status")
+	badge(trainer.ColScores, "axis")
+	badge(trainer.ColModels, "quant")
+	badge(trainer.ColExports, "status", "format")
+	badge(trainer.ColBundles, "status")
+	rt.Panel.AddFieldPresentation(panel.FieldPresentation{
+		Dataset: ds, Collection: trainer.ColRuns,
+		Fields: map[string]panel.FieldDisplayHint{
+			"estimateCostUsd": {Format: "money"},
+		},
+		FilterOrder: []string{"status", "type", "approvalState"},
+	})
+
 	rt.Panel.AddDashboard(panel.Dashboard{
 		ID: "trainer", Title: "Training",
 		Widgets: []panel.Widget{
-			{ID: "datasets", Title: "Datasets", Type: "stat", Resource: schema.DefaultDatasetID + "/datasets", Query: panel.AggregateQuery{Op: "count"}},
-			{ID: "runs", Title: "Runs", Type: "stat", Resource: schema.DefaultDatasetID + "/runs", Query: panel.AggregateQuery{Op: "count"}},
-			{ID: "models", Title: "Models", Type: "stat", Resource: schema.DefaultDatasetID + "/models", Query: panel.AggregateQuery{Op: "count"}},
-			{ID: "recent-runs", Title: "Recent runs", Type: "table", Resource: schema.DefaultDatasetID + "/runs", Columns: []string{"name", "type", "status"}, Limit: 8},
+			{ID: "datasets", Title: "Datasets", Type: "stat", Resource: ds + "/datasets", Query: panel.AggregateQuery{Op: "count"}},
+			{ID: "runs", Title: "Runs", Type: "stat", Resource: ds + "/runs", Query: panel.AggregateQuery{Op: "count"}},
+			{ID: "models", Title: "Models", Type: "stat", Resource: ds + "/models", Query: panel.AggregateQuery{Op: "count"}},
+			{ID: "pending", Title: "Pending approval", Type: "stat", Resource: ds + "/runs", Query: panel.AggregateQuery{Op: "count", Filters: map[string]string{"status": trainer.StatusPendingApproval}}},
+			{ID: "recent-runs", Title: "Recent runs", Type: "table", Resource: ds + "/runs", Columns: []string{"name", "type", "status", "estimateCostUsd"}, Limit: 8},
 		},
 	})
 }

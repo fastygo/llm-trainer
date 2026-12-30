@@ -2,115 +2,29 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
     <title>LLM Trainer</title>
-    <style>
-      :root { color-scheme: light dark; --bg: #0f1419; --fg: #e7ecf3; --muted: #8b98a5; --card: #1a2330; --acc: #3d8bfd; --ok: #3dd68c; --bad: #f07178; --line: #2a3644; }
-      @media (prefers-color-scheme: light) {
-        :root { --bg: #f4f6f8; --fg: #12202b; --muted: #5b6b7a; --card: #fff; --acc: #0b57d0; --ok: #0f7b4c; --bad: #b42318; --line: #d7dee6; }
-      }
-      * { box-sizing: border-box; }
-      body { margin: 0; font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--fg); }
-      header { display: flex; gap: 16px; align-items: center; padding: 12px 20px; border-bottom: 1px solid var(--line); }
-      header strong { font-size: 16px; }
-      header span { color: var(--muted); }
-      nav { display: flex; flex-direction: column; gap: 4px; padding: 16px; width: 220px; border-right: 1px solid var(--line); }
-      nav button { text-align: left; background: none; border: 0; color: inherit; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
-      nav button.active, nav button:hover { background: var(--card); }
-      nav .group { color: var(--muted); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; margin: 12px 4px 4px; }
-      main { display: flex; min-height: calc(100vh - 53px); }
-      section { flex: 1; padding: 20px; overflow: auto; }
-      table { width: 100%; border-collapse: collapse; }
-      th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
-      th { color: var(--muted); font-weight: 600; }
-      textarea, input, select { width: 100%; background: var(--card); color: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
-      textarea { min-height: 160px; font-family: ui-monospace, monospace; }
-      .row { display: flex; gap: 12px; flex-wrap: wrap; margin: 8px 0 16px; }
-      .btn { background: var(--acc); color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
-      .btn.secondary { background: var(--card); color: inherit; border: 1px solid var(--line); }
-      .ok { color: var(--ok); }
-      .bad { color: var(--bad); }
-      pre { background: var(--card); padding: 12px; border-radius: 8px; overflow: auto; }
-      .hint { color: var(--muted); margin-bottom: 12px; }
-    </style>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23c84d00'/%3E%3C/svg%3E" />
+    <script nonce="__CSP_NONCE__">
+      // Apply the saved theme and skin before the first paint, so there is no flash.
+      (function () {
+        try {
+          var t = localStorage.getItem("adminity.theme") || "system";
+          var dark = t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+          document.documentElement.classList.toggle("dark", dark);
+          document.documentElement.dataset.skin = localStorage.getItem("adminity.skin") || "sky";
+          document.documentElement.dataset.density = localStorage.getItem("adminity.density") || "comfortable";
+          var l = localStorage.getItem("adminity.locale");
+          if (l) document.documentElement.lang = l;
+        } catch (e) {}
+      })();
+    </script>
+    <script type="module" crossorigin src="./assets/index-BXCDjGAS.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DvcA9yIa.css">
   </head>
   <body>
-    <header>
-      <strong>LLM Trainer</strong>
-      <span>Datasets · Items · Experiments · Scores · Runs · Models · Export · Bundle</span>
-      <span id="health"></span>
-    </header>
-    <main>
-      <nav>
-        <div class="group">Langfuse-like</div>
-        <button data-view="datasets" class="active">Datasets</button>
-        <button data-view="items">Dataset items</button>
-        <button data-view="experiments">Experiments</button>
-        <button data-view="scores">Scores</button>
-        <div class="group">Training</div>
-        <button data-view="runs">Runs</button>
-        <button data-view="preview">Training preview</button>
-        <button data-view="models">Model registry</button>
-        <button data-view="exports">Export</button>
-        <button data-view="bundles">Bundle</button>
-      </nav>
-      <section id="view"></section>
-    </main>
-    <script nonce="__CSP_NONCE__">
-      const DS = "trainer";
-      const api = (path, opts) => fetch("/api/v1" + path, Object.assign({ headers: { "Content-Type": "application/json" } }, opts));
-      const action = (name, body) => api("/datasets/" + DS + "/actions/" + name, { method: "POST", body: JSON.stringify(body) }).then(r => r.json());
-      const list = (col) => api("/datasets/" + DS + "/collections/" + col + "/records").then(r => r.json());
-      const el = document.getElementById("view");
-      const table = (cols, rows) => {
-        const h = cols.map(c => "<th>" + c + "</th>").join("");
-        const b = (rows || []).map(r => "<tr>" + cols.map(c => "<td><pre>" + escape(fmt(r.data ? r.data[c] : r[c])) + "</pre></td>").join("") + "</tr>").join("");
-        return "<table><thead><tr>" + h + "</tr></thead><tbody>" + b + "</tbody></table>";
-      };
-      const fmt = (v) => v == null ? "" : (typeof v === "object" ? JSON.stringify(v) : String(v));
-      const escape = (s) => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
-      const views = {
-        datasets: async () => { const d = await list("datasets"); el.innerHTML = "<h2>Datasets</h2>" + table(["name","version","status","itemCount"], d.records); },
-        items: async () => { const d = await list("dataset_items"); el.innerHTML = "<h2>Dataset items</h2>" + table(["recordId","type","datasetId","reviewStatus"], d.records); },
-        experiments: async () => { const d = await list("experiments"); el.innerHTML = "<h2>Experiments</h2>" + table(["name","suiteId","status"], d.records); },
-        scores: async () => { const d = await list("scores"); el.innerHTML = "<h2>Scores</h2>" + table(["experimentId","caseId","axis","value","judge"], d.records); },
-        models: async () => { const d = await list("models"); el.innerHTML = "<h2>Model registry</h2>" + table(["name","baseModel","promoted","quant","runId"], d.records); },
-        exports: async () => { const d = await list("exports"); el.innerHTML = "<h2>Export (GGUF Q8_0)</h2>" + table(["modelId","format","status","path"], d.records); },
-        bundles: async () => { const d = await list("bundles"); el.innerHTML = "<h2>Bundle</h2>" + table(["name","modelId","status","path"], d.records); },
-        runs: async () => {
-          const d = await list("runs");
-          el.innerHTML = "<h2>Runs</h2><p class='hint'>A run starts as pending_approval. Approve it before the worker can claim it.</p>" +
-            table(["name","type","status","approvalState","estimateCostUsd","baseModel"], d.records) +
-            "<div class='row'><input id='runId' placeholder='run id to approve' /><button class='btn' id='approve'>Approve</button></div><pre id='out'></pre>";
-          document.getElementById("approve").onclick = async () => {
-            const id = document.getElementById("runId").value.trim();
-            const r = await action("trainer.runs.approve", { runId: id });
-            document.getElementById("out").textContent = JSON.stringify(r, null, 2);
-            views.runs();
-          };
-        },
-        preview: async () => {
-          el.innerHTML = "<h2>Training preview</h2><p class='hint'>Import JSONL, then create a smoke run. Cost is a planning estimate, not a quote. Explicit approve is required.</p>" +
-            "<label>Training dataset id</label><input id='dsid' value='godudy-ds-v0' />" +
-            "<label>JSONL</label><textarea id='jsonl' placeholder='one JSON object per line'></textarea>" +
-            "<div class='row'><button class='btn' id='imp'>Import</button><button class='btn secondary' id='mk'>Create smoke SFT run</button></div><pre id='out'></pre>";
-          document.getElementById("imp").onclick = async () => {
-            const r = await action("trainer.import_jsonl", { datasetId: document.getElementById("dsid").value, createDataset: true, jsonl: document.getElementById("jsonl").value });
-            document.getElementById("out").textContent = JSON.stringify(r, null, 2);
-          };
-          document.getElementById("mk").onclick = async () => {
-            const r = await action("trainer.runs.create", { type: "sft", datasetId: document.getElementById("dsid").value, recipe: { preset: "smoke" } });
-            document.getElementById("out").textContent = JSON.stringify(r, null, 2);
-          };
-        }
-      };
-      document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
-        document.querySelectorAll("nav button").forEach(x => x.classList.remove("active"));
-        b.classList.add("active");
-        views[b.dataset.view]();
-      });
-      api("/capabilities").then(r => r.json()).then(j => { document.getElementById("health").textContent = "API " + (j.version || "ok") + " · MCP /mcp"; }).catch(() => { document.getElementById("health").textContent = "API down"; });
-      views.datasets();
-    </script>
+    <div id="app"></div>
+    <script src="./overlay.js"></script>
   </body>
 </html>

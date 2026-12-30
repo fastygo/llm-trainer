@@ -23,4 +23,17 @@ func TestEntityModelParses(t *testing.T) {
 			t.Errorf("missing collection %s", name)
 		}
 	}
+	runs, ok := model.CollectionByName("runs")
+	if !ok {
+		t.Fatal("runs collection")
+	}
+	names := map[string]bool{}
+	for _, f := range runs.Fields {
+		names[f.Name] = true
+	}
+	for _, f := range []string{"leaseToken", "leaseUntil", "workerId"} {
+		if !names[f] {
+			t.Errorf("runs missing field %s", f)
+		}
+	}
 }

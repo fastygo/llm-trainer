@@ -30,7 +30,9 @@
       ]
     }
   ],
-  "screens": [],
+  "screens": [
+    "design/modules/trainer/screens/preview.json"
+  ],
   "i18n": {
     "en": "design/modules/trainer/i18n/en.json"
   },
@@ -46,6 +48,8 @@
     { "name": "trainer.models.promote", "action": "trainer.models.promote" },
     { "name": "trainer.exports.create", "action": "trainer.exports.create" },
     { "name": "trainer.bundles.create", "action": "trainer.bundles.create" },
-    { "name": "trainer.eval.score", "action": "trainer.eval.score" }
+    { "name": "trainer.eval.score", "action": "trainer.eval.score" },
+    { "name": "trainer.eval.arena", "action": "trainer.eval.arena" },
+    { "name": "trainer.preview", "action": "trainer.preview" }
   ]
 }

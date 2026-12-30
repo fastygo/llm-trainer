@@ -1,0 +1,25 @@
+{
+  "name": "llm-trainer",
+  "private": true,
+  "scripts": {
+    "postinstall": "bun scripts/link-core.ts",
+    "build:ui": "bun scripts/build-panel.ts build",
+    "check:ui": "bun scripts/build-panel.ts check",
+    "test:ui": "bun scripts/build-panel.ts test"
+  },
+  "dependencies": {
+    "@fastygo/core-workspace": "github:fastygo/core#01ee0535fdfddac83f412a1b4fe1bdb4593c475b"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^5.0.3",
+    "@testing-library/svelte": "^5.2.4",
+    "clsx": "^2.1.1",
+    "jsdom": "^26.1.0",
+    "svelte": "^5.19.0",
+    "svelte-check": "^4.1.0",
+    "tailwind-merge": "^3.7.3",
+    "typescript": "^5.7.0",
+    "vite": "^6.3.5",
+    "vitest": "^3.0.0"
+  }
+}
