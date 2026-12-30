@@ -11,9 +11,10 @@ Read [`docs/contract-v1.md`](contract-v1.md) and the schema at
 
 1. `"contract": "llm-trainer/v1"`
 2. `id` unique in the target dataset
-3. `type` in `conversation` | `feedback` | `sft` | `dpo`
-4. `messages` with assistant `generator` on every assistant turn
+3. `type` in `conversation` | `feedback` | `sft` | `dpo` | `retrieval`
+4. `messages` with assistant `generator` on every assistant turn (chat types)
 5. DPO: `chosen` and `rejected`, each with assistant `generator`
+5b. Retrieval: `query.text` + `query.generator`, `positives[]`; optional `hardNegatives[]`
 6. `consent.purposes` contains `llm_training`
 7. `anonymization.status` is not `none`
 8. `review.status` is `approved`

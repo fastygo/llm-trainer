@@ -19,6 +19,7 @@ const (
 	TypeFeedback     = "feedback"
 	TypeSFT          = "sft"
 	TypeDPO          = "dpo"
+	TypeRetrieval    = "retrieval"
 )
 
 // Record is one JSONL line (llm-trainer/v1).
@@ -29,6 +30,9 @@ type Record struct {
 	Messages            []Message       `json:"messages"`
 	Chosen              []Message       `json:"chosen,omitempty"`
 	Rejected            []Message       `json:"rejected,omitempty"`
+	Query               *Query          `json:"query,omitempty"`
+	Positives           []Passage       `json:"positives,omitempty"`
+	HardNegatives       []Passage       `json:"hardNegatives,omitempty"`
 	Input               json.RawMessage `json:"input,omitempty"`
 	ExpectedOutput      json.RawMessage `json:"expectedOutput,omitempty"`
 	Metadata            json.RawMessage `json:"metadata,omitempty"`
@@ -57,6 +61,18 @@ type Message struct {
 	Role      string `json:"role"`
 	Content   string `json:"content"`
 	Generator string `json:"generator,omitempty"`
+}
+
+// Query is a retrieval query. Generator is required: synthetic queries count as answers.
+type Query struct {
+	Text      string `json:"text"`
+	Generator string `json:"generator"`
+}
+
+// Passage is a positive or hard-negative document snippet.
+type Passage struct {
+	Text     string `json:"text"`
+	SourceID string `json:"sourceId,omitempty"`
 }
 
 // Provenance wraps provenance turns.
@@ -127,6 +143,18 @@ func Validate(rec Record) error {
 func checkProvenance(rec Record) error {
 	if r := provenance.CheckTurns(rec.Provenance.Turns); !r.OK {
 		return fmt.Errorf("provenance: %s", r.Reason)
+	}
+	if rec.Type == TypeRetrieval {
+		if rec.Query == nil || strings.TrimSpace(rec.Query.Text) == "" {
+			return fmt.Errorf("query.text is required")
+		}
+		g := strings.TrimSpace(rec.Query.Generator)
+		if g == "" {
+			return fmt.Errorf("query.generator is required (synthetic queries count as answers)")
+		}
+		if r := provenance.CheckTurn(provenance.Turn{Model: g, TrainingAllowed: true}); !r.OK {
+			return fmt.Errorf("query.generator: %s", r.Reason)
+		}
 	}
 	if err := checkAssistantGenerators(rec.Messages, "messages"); err != nil {
 		return err

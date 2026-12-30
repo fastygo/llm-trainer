@@ -12,7 +12,8 @@ Every JSONL line is one record. Required envelope:
 ```
 
 `contract` must be exactly `llm-trainer/v1`. Missing or unknown values are
-rejected. `type` is one of `conversation`, `feedback`, `sft`, `dpo`.
+rejected. `type` is one of `conversation`, `feedback`, `sft`, `dpo`,
+`retrieval`.
 
 Closed objects use `additionalProperties: false`. Duplicate keys are rejected
 (strict JSON, same boundary as smarty-cab/entity v3).
@@ -26,6 +27,7 @@ Closed objects use `additionalProperties: false`. Duplicate keys are rejected
 | `review.status` | const `approved` |
 | `provenance.turns` | non-empty; each turn has `training_allowed: true` |
 | assistant `generator` | required on every assistant message, including DPO `chosen` and `rejected` |
+| `query.generator` | required on retrieval records (synthetic queries count as answers) |
 
 Provenance allow-list and the frontier ban (claude / gpt / openai / gemini / grok
 and unknown generators) run in Go after schema success. Substring matching is
@@ -35,17 +37,21 @@ only map into this envelope. They cannot skip validation.
 ## Fields
 
 Langfuse public names are reused as camelCase. Training-only extensions are
-`type`, `messages`, `chosen`, `rejected`, `provenance`, `consent`,
-`anonymization`, `review`, `split`, `signal`, `source`.
+`type`, `messages`, `chosen`, `rejected`, `query`, `positives`,
+`hardNegatives`, `provenance`, `consent`, `anonymization`, `review`,
+`split`, `signal`, `source`.
 
 | Field | Types | Required | Meaning |
 | --- | --- | --- | --- |
 | `contract` | all | yes | `llm-trainer/v1` |
 | `id` | all | yes | Stable record id (ULID recommended) |
-| `type` | all | yes | `conversation` \| `feedback` \| `sft` \| `dpo` |
-| `messages` | all | yes | Chat turns (`role`, `content`, assistant `generator`) |
+| `type` | all | yes | `conversation` \| `feedback` \| `sft` \| `dpo` \| `retrieval` |
+| `messages` | chat types | yes (except retrieval) | Chat turns (`role`, `content`, assistant `generator`) |
 | `chosen` | dpo | yes | Preferred assistant turns |
 | `rejected` | dpo | yes | Rejected assistant turns |
+| `query` | retrieval | yes | `{text, generator}` — generator required (synthetic queries are answers) |
+| `positives` | retrieval | yes | Passages `{text, sourceId?}` |
+| `hardNegatives` | retrieval | no | Hard-negative passages |
 | `input` | all | no | Langfuse dataset item input (any JSON) |
 | `expectedOutput` | all | no | Langfuse dataset item expected output |
 | `metadata` | all | no | Langfuse dataset item metadata object |
@@ -83,7 +89,7 @@ Langfuse public names are reused as camelCase. Training-only extensions are
 | `model` | yes | Same identity as `generator` |
 | `training_allowed` | yes | JSON Schema const `true` |
 | `message_index` | no | Index into `messages`, `chosen`, or `rejected` |
-| `target` | no | `messages` \| `chosen` \| `rejected` |
+| `target` | no | `messages` \| `chosen` \| `rejected` \| `query` \| `positives` \| `hardNegatives` |
 | `provider` | no | e.g. `local`, `cloud_ru` |
 | `license` | no | e.g. `Apache-2.0` |
 
@@ -106,8 +112,8 @@ Langfuse public names are reused as camelCase. Training-only extensions are
 
 | Langfuse | llm-trainer/v1 |
 | --- | --- |
-| DatasetItem.input | `input` |
-| DatasetItem.expectedOutput | `expectedOutput` |
+| DatasetItem.input | `input` (retrieval: also `query.text`) |
+| DatasetItem.expectedOutput | `expectedOutput` (retrieval: first `positives[].text`) |
 | DatasetItem.metadata | `metadata` |
 | DatasetItem.sourceTraceId | `sourceTraceId` |
 | DatasetItem.sourceObservationId | `sourceObservationId` |
@@ -117,10 +123,13 @@ Langfuse public names are reused as camelCase. Training-only extensions are
 | sessionId | `sessionId` |
 | Dataset (container) | training dataset + `datasetVersion` after publish |
 
-Langfuse has no SFT/DPO pair and no training gates. Those are extensions:
-`messages`, `chosen`, `rejected`, `provenance`, `consent`, `anonymization`,
+Langfuse has no SFT/DPO pair, no retrieval pair, and no training gates.
+Those are extensions: `messages`, `chosen`, `rejected`, `query`,
+`positives`, `hardNegatives`, `provenance`, `consent`, `anonymization`,
 `review`, `split`. An adapter that only copies `input`/`expectedOutput` will
-fail validation until the gates and provenance are filled.
+fail validation until the gates and provenance are filled. For retrieval,
+set `query.generator` (human or allow-listed model) — synthetic queries
+count as answers.
 
 ## Validate
 

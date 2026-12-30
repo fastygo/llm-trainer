@@ -53,9 +53,10 @@ func ValidateAgainstSchema(instance any) error {
 		TypeFeedback:     "#/$defs/feedbackRecord",
 		TypeSFT:          "#/$defs/sftRecord",
 		TypeDPO:          "#/$defs/dpoRecord",
+		TypeRetrieval:    "#/$defs/retrievalRecord",
 	}[typ]
 	if !ok {
-		return fmt.Errorf("type must be conversation, feedback, sft or dpo (got %q)", typ)
+		return fmt.Errorf("type must be conversation, feedback, sft, dpo or retrieval (got %q)", typ)
 	}
 	resolved, err := doc.resolve(ref)
 	if err != nil {

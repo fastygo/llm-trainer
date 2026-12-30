@@ -156,6 +156,18 @@ func itemData(datasetID string, rec record.Record) map[string]any {
 	if rec.Rejected != nil {
 		data["rejected"] = rec.Rejected
 	}
+	if rec.Query != nil {
+		data["query"] = rec.Query
+		if len(rec.Messages) == 0 {
+			data["messages"] = []record.Message{{Role: "user", Content: rec.Query.Text}}
+		}
+	}
+	if rec.Positives != nil {
+		data["positives"] = rec.Positives
+	}
+	if rec.HardNegatives != nil {
+		data["hardNegatives"] = rec.HardNegatives
+	}
 	if rec.Signal != nil {
 		data["signal"] = json.RawMessage(rec.Signal)
 	}
