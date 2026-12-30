@@ -1,0 +1,16 @@
+{
+  "module": "LLM Trainer",
+  "nav": {
+    "datasets": "Datasets",
+    "dataset_items": "Dataset items",
+    "eval_suites": "Eval suites",
+    "eval_cases": "Eval cases",
+    "experiments": "Experiments",
+    "scores": "Scores",
+    "runs": "Runs",
+    "preview": "Training preview",
+    "models": "Model registry",
+    "exports": "Export",
+    "bundles": "Bundle"
+  }
+}

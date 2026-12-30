@@ -1,0 +1,4 @@
+# Stdlib-only worker client. No third-party packages are required for tests
+# or for LLMTRAINER_STUB=1 smoke runs.
+#
+# There is no outbound telemetry.

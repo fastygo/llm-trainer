@@ -1,0 +1,141 @@
+{
+  "$schema": "urn:smarty-cab:entity:3",
+  "version": 3,
+  "name": "fastygo-llm-trainer",
+  "collections": [
+    {
+      "name": "datasets",
+      "fields": [
+        { "name": "name", "type": "string", "required": true },
+        { "name": "version", "type": "string" },
+        { "name": "description", "type": "text" },
+        { "name": "locale", "type": "string" },
+        { "name": "status", "type": "enum", "options": [{ "value": "draft" }, { "value": "published" }, { "value": "archived" }] },
+        { "name": "itemCount", "type": "integer" },
+        { "name": "manifest", "type": "json" }
+      ]
+    },
+    {
+      "name": "dataset_items",
+      "fields": [
+        { "name": "datasetId", "type": "string", "required": true },
+        { "name": "type", "type": "enum", "required": true, "options": [{ "value": "conversation" }, { "value": "feedback" }, { "value": "sft" }, { "value": "dpo" }] },
+        { "name": "recordId", "type": "string", "required": true },
+        { "name": "messages", "type": "json", "required": true },
+        { "name": "chosen", "type": "json" },
+        { "name": "rejected", "type": "json" },
+        { "name": "signal", "type": "json" },
+        { "name": "source", "type": "json" },
+        { "name": "provenance", "type": "json", "required": true },
+        { "name": "consent", "type": "json" },
+        { "name": "anonymization", "type": "json" },
+        { "name": "locale", "type": "string" },
+        { "name": "productArea", "type": "enum", "options": [{ "value": "yself" }, { "value": "yselfmade" }, { "value": "frameworks" }, { "value": "site_builder" }, { "value": "learning" }, { "value": "onboarding" }, { "value": "other" }] },
+        { "name": "split", "type": "enum", "options": [{ "value": "train" }, { "value": "validation" }, { "value": "test" }, { "value": "holdout_eval" }] },
+        { "name": "reviewStatus", "type": "enum", "options": [{ "value": "pending" }, { "value": "approved" }, { "value": "rejected" }, { "value": "needs_edit" }] },
+        { "name": "payload", "type": "json" }
+      ]
+    },
+    {
+      "name": "eval_suites",
+      "fields": [
+        { "name": "name", "type": "string", "required": true },
+        { "name": "version", "type": "string" },
+        { "name": "description", "type": "text" },
+        { "name": "status", "type": "enum", "options": [{ "value": "draft" }, { "value": "active" }, { "value": "archived" }] }
+      ]
+    },
+    {
+      "name": "eval_cases",
+      "fields": [
+        { "name": "suiteId", "type": "string", "required": true },
+        { "name": "input", "type": "text", "required": true },
+        { "name": "expected", "type": "text" },
+        { "name": "context", "type": "json" },
+        { "name": "axis", "type": "enum", "options": [{ "value": "russian" }, { "value": "rag_faithfulness" }, { "value": "tone" }, { "value": "imagery" }, { "value": "clarity" }] },
+        { "name": "split", "type": "enum", "options": [{ "value": "train" }, { "value": "validation" }, { "value": "test" }, { "value": "holdout_eval" }, { "value": "unseen" }] }
+      ]
+    },
+    {
+      "name": "experiments",
+      "fields": [
+        { "name": "name", "type": "string", "required": true },
+        { "name": "suiteId", "type": "string", "required": true },
+        { "name": "modelId", "type": "string" },
+        { "name": "runId", "type": "string" },
+        { "name": "status", "type": "enum", "options": [{ "value": "pending" }, { "value": "running" }, { "value": "succeeded" }, { "value": "failed" }] },
+        { "name": "summary", "type": "json" }
+      ]
+    },
+    {
+      "name": "scores",
+      "fields": [
+        { "name": "experimentId", "type": "string", "required": true },
+        { "name": "caseId", "type": "string", "required": true },
+        { "name": "axis", "type": "enum", "required": true, "options": [{ "value": "russian" }, { "value": "rag_faithfulness" }, { "value": "tone" }, { "value": "imagery" }, { "value": "clarity" }] },
+        { "name": "value", "type": "number", "required": true },
+        { "name": "explanation", "type": "text" },
+        { "name": "judge", "type": "string" }
+      ]
+    },
+    {
+      "name": "runs",
+      "fields": [
+        { "name": "name", "type": "string" },
+        { "name": "type", "type": "enum", "required": true, "options": [{ "value": "sft" }, { "value": "dpo" }] },
+        { "name": "baseModel", "type": "string", "required": true },
+        { "name": "datasetId", "type": "string", "required": true },
+        { "name": "recipe", "type": "json", "required": true },
+        { "name": "status", "type": "enum", "required": true, "options": [{ "value": "pending_approval" }, { "value": "queued" }, { "value": "running" }, { "value": "succeeded" }, { "value": "failed" }, { "value": "rejected" }, { "value": "cancelled" }] },
+        { "name": "approvalState", "type": "enum", "required": true, "options": [{ "value": "pending" }, { "value": "approved" }, { "value": "rejected" }] },
+        { "name": "estimateCostUsd", "type": "number" },
+        { "name": "estimateSeconds", "type": "integer" },
+        { "name": "actualCostUsd", "type": "number" },
+        { "name": "actualSeconds", "type": "integer" },
+        { "name": "approvedBy", "type": "string" },
+        { "name": "approvedAt", "type": "datetime" },
+        { "name": "metrics", "type": "json" },
+        { "name": "outputModelId", "type": "string" },
+        { "name": "error", "type": "text" },
+        { "name": "workerId", "type": "string" }
+      ]
+    },
+    {
+      "name": "models",
+      "fields": [
+        { "name": "name", "type": "string", "required": true },
+        { "name": "baseModel", "type": "string", "required": true },
+        { "name": "runId", "type": "string" },
+        { "name": "datasetVersion", "type": "string" },
+        { "name": "promoted", "type": "boolean" },
+        { "name": "artifactPath", "type": "string" },
+        { "name": "quant", "type": "enum", "options": [{ "value": "bf16" }, { "value": "gguf_q8_0" }] },
+        { "name": "evalSummary", "type": "json" }
+      ]
+    },
+    {
+      "name": "exports",
+      "fields": [
+        { "name": "modelId", "type": "string", "required": true },
+        { "name": "format", "type": "enum", "required": true, "options": [{ "value": "gguf_q8_0" }] },
+        { "name": "path", "type": "string" },
+        { "name": "status", "type": "enum", "required": true, "options": [{ "value": "pending" }, { "value": "running" }, { "value": "succeeded" }, { "value": "failed" }] },
+        { "name": "sha256", "type": "string" }
+      ]
+    },
+    {
+      "name": "bundles",
+      "fields": [
+        { "name": "name", "type": "string", "required": true },
+        { "name": "modelId", "type": "string", "required": true },
+        { "name": "exportId", "type": "string" },
+        { "name": "datasetIds", "type": "json" },
+        { "name": "evalSuiteId", "type": "string" },
+        { "name": "recipe", "type": "json" },
+        { "name": "harness", "type": "json" },
+        { "name": "path", "type": "string" },
+        { "name": "status", "type": "enum", "required": true, "options": [{ "value": "pending" }, { "value": "succeeded" }, { "value": "failed" }] }
+      ]
+    }
+  ]
+}

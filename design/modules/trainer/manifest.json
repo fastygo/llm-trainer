@@ -1,0 +1,51 @@
+{
+  "$schema": "https://github.com/fastygo/core/packages/specs/schema/module-manifest.schema.json",
+  "manifestVersion": 2,
+  "name": "trainer",
+  "version": "0.1.0",
+  "entities": [
+    {
+      "dataset": "trainer",
+      "schema": "design/modules/trainer/entity.json"
+    }
+  ],
+  "workflows": [
+    {
+      "name": "run-approval",
+      "action": "trainer.runs.approve",
+      "collection": "runs",
+      "states": [
+        "pending_approval",
+        "queued",
+        "running",
+        "succeeded",
+        "failed",
+        "rejected",
+        "cancelled"
+      ],
+      "transitions": [
+        { "from": "pending_approval", "to": ["queued", "rejected", "cancelled"] },
+        { "from": "queued", "to": ["running", "cancelled"] },
+        { "from": "running", "to": ["succeeded", "failed", "cancelled"] }
+      ]
+    }
+  ],
+  "screens": [],
+  "i18n": {
+    "en": "design/modules/trainer/i18n/en.json"
+  },
+  "mcpTools": [
+    { "name": "trainer.import_jsonl", "action": "trainer.import_jsonl" },
+    { "name": "trainer.runs.create", "action": "trainer.runs.create" },
+    { "name": "trainer.runs.approve", "action": "trainer.runs.approve" },
+    { "name": "trainer.runs.reject", "action": "trainer.runs.reject" },
+    { "name": "trainer.runs.cancel", "action": "trainer.runs.cancel" },
+    { "name": "trainer.runs.claim", "action": "trainer.runs.claim" },
+    { "name": "trainer.runs.report", "action": "trainer.runs.report" },
+    { "name": "trainer.runs.next_queued", "action": "trainer.runs.next_queued" },
+    { "name": "trainer.models.promote", "action": "trainer.models.promote" },
+    { "name": "trainer.exports.create", "action": "trainer.exports.create" },
+    { "name": "trainer.bundles.create", "action": "trainer.bundles.create" },
+    { "name": "trainer.eval.score", "action": "trainer.eval.score" }
+  ]
+}

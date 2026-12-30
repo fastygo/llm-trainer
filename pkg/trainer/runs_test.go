@@ -1,0 +1,185 @@
+package trainer_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/fastygo/llm-trainer/pkg/trainer"
+	"github.com/fastygo/server/pkg/domain"
+)
+
+func TestRunApprovalStateMachine(t *testing.T) {
+	svc, _, admin := setup(t)
+	ctx := context.Background()
+
+	if _, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.import_jsonl", mustJSON(t, map[string]any{
+		"datasetId":     "ds1",
+		"createDataset": true,
+		"jsonl":         fourTypes,
+	})); err != nil {
+		t.Fatal(err)
+	}
+
+	created, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.create", mustJSON(t, map[string]any{
+		"type":      "sft",
+		"datasetId": "ds1",
+		"recipe":    trainer.SmokeRecipe(),
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrap := created.(map[string]any)
+	rec := wrap["record"].(domain.Record)
+	if rec.Data["status"] != trainer.StatusPendingApproval {
+		t.Fatalf("new run must be pending_approval, got %v", rec.Data["status"])
+	}
+	if rec.Data["approvalState"] != trainer.ApprovalPending {
+		t.Fatalf("approvalState: %v", rec.Data["approvalState"])
+	}
+	est := wrap["estimate"].(trainer.Estimate)
+	if est.CostUSD != 0 || est.RequiresGPU {
+		t.Fatalf("smoke estimate should be free CPU: %+v", est)
+	}
+
+	if _, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.claim", mustJSON(t, map[string]any{
+		"runId": rec.ID,
+	})); err == nil {
+		t.Fatal("claim before approve must fail")
+	}
+
+	approved, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.approve", mustJSON(t, map[string]any{
+		"runId": rec.ID,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec = approved.(map[string]any)["record"].(domain.Record)
+	if rec.Data["status"] != trainer.StatusQueued {
+		t.Fatalf("after approve want queued, got %v", rec.Data["status"])
+	}
+	if rec.Data["approvalState"] != trainer.ApprovalApproved {
+		t.Fatalf("approvalState: %v", rec.Data["approvalState"])
+	}
+
+	if _, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.approve", mustJSON(t, map[string]any{
+		"runId": rec.ID,
+	})); err == nil {
+		t.Fatal("second approve must fail")
+	}
+
+	claimed, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.claim", mustJSON(t, map[string]any{
+		"workerId": "worker-1",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec = claimed.(map[string]any)["record"].(domain.Record)
+	if rec.Data["status"] != trainer.StatusRunning {
+		t.Fatalf("claimed want running, got %v", rec.Data["status"])
+	}
+
+	reported, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.report", mustJSON(t, map[string]any{
+		"runId":         rec.ID,
+		"status":        "succeeded",
+		"metrics":       map[string]any{"loss": 0.1},
+		"artifactPath":  "artifacts/smoke/model.gguf",
+		"actualSeconds": 4,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec = reported.(map[string]any)["record"].(domain.Record)
+	if rec.Data["status"] != trainer.StatusSucceeded {
+		t.Fatalf("report want succeeded, got %v", rec.Data["status"])
+	}
+	if rec.Data["outputModelId"] == nil || rec.Data["outputModelId"] == "" {
+		t.Fatal("succeeded run should register an output model")
+	}
+
+	modelID := rec.Data["outputModelId"].(string)
+	promoted, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.models.promote", mustJSON(t, map[string]any{
+		"modelId": modelID,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mrec := promoted.(map[string]any)["record"].(domain.Record)
+	if mrec.Data["promoted"] != true {
+		t.Fatalf("promoted: %v", mrec.Data["promoted"])
+	}
+}
+
+func TestRejectAndCancel(t *testing.T) {
+	svc, _, admin := setup(t)
+	ctx := context.Background()
+	if _, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.import_jsonl", mustJSON(t, map[string]any{
+		"datasetId": "ds1", "createDataset": true, "jsonl": fourTypes,
+	})); err != nil {
+		t.Fatal(err)
+	}
+	created, _ := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.create", mustJSON(t, map[string]any{
+		"type": "dpo", "datasetId": "ds1", "recipe": map[string]any{"preset": "smoke", "stub": true},
+	}))
+	id := created.(map[string]any)["record"].(domain.Record).ID
+	rejected, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.reject", mustJSON(t, map[string]any{"runId": id}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rejected.(map[string]any)["record"].(domain.Record).Data["status"] != trainer.StatusRejected {
+		t.Fatal("want rejected")
+	}
+
+	created, _ = svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.create", mustJSON(t, map[string]any{
+		"type": "sft", "datasetId": "ds1", "recipe": map[string]any{"preset": "smoke"},
+	}))
+	id = created.(map[string]any)["record"].(domain.Record).ID
+	cancelled, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.cancel", mustJSON(t, map[string]any{"runId": id}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cancelled.(map[string]any)["record"].(domain.Record).Data["status"] != trainer.StatusCancelled {
+		t.Fatal("want cancelled")
+	}
+}
+
+func TestGPURunStaysPendingUntilApprove(t *testing.T) {
+	svc, _, admin := setup(t)
+	ctx := context.Background()
+	if _, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.import_jsonl", mustJSON(t, map[string]any{
+		"datasetId": "ds1", "createDataset": true, "jsonl": fourTypes,
+	})); err != nil {
+		t.Fatal(err)
+	}
+	created, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.create", mustJSON(t, map[string]any{
+		"type": "sft", "datasetId": "ds1",
+		"recipe": map[string]any{"baseModel": "Qwen/Qwen3-1.7B", "device": "cuda", "precision": "bf16", "maxSteps": 100},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrap := created.(map[string]any)
+	rec := wrap["record"].(domain.Record)
+	est := wrap["estimate"].(trainer.Estimate)
+	if rec.Data["status"] != trainer.StatusPendingApproval {
+		t.Fatalf("GPU run must not auto-queue, got %v", rec.Data["status"])
+	}
+	if !est.RequiresGPU || est.CostUSD <= 0 {
+		t.Fatalf("GPU estimate must require spend: %+v", est)
+	}
+}
+
+func TestManagedRunsRejectGenericCRUD(t *testing.T) {
+	svc, _, admin := setup(t)
+	ctx := context.Background()
+	_, err := svc.CreateRecord(ctx, admin, testServerDataset, trainer.ColRuns, "", map[string]any{
+		"type":          "sft",
+		"baseModel":     "x",
+		"datasetId":     "ds1",
+		"recipe":        map[string]any{},
+		"status":        trainer.StatusQueued,
+		"approvalState": trainer.ApprovalApproved,
+	})
+	if err == nil {
+		t.Fatal("generic create on managed runs collection must fail")
+	}
+}

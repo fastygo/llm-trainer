@@ -1,0 +1,283 @@
+package trainer
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/fastygo/server/pkg/domain"
+	"github.com/fastygo/server/pkg/ports"
+)
+
+func (m *Module) handleRunCreate(ctx context.Context, req ports.ActionRequest) (any, error) {
+	var in struct {
+		Name      string `json:"name"`
+		Type      string `json:"type"`
+		DatasetID string `json:"datasetId"`
+		Recipe    Recipe `json:"recipe"`
+	}
+	if err := json.Unmarshal(req.Input, &in); err != nil {
+		return nil, fmt.Errorf("%w: invalid runs.create payload", domain.ErrValidation)
+	}
+	if in.Type != RunSFT && in.Type != RunDPO {
+		return nil, fmt.Errorf("%w: type must be sft or dpo", domain.ErrValidation)
+	}
+	if strings.TrimSpace(in.DatasetID) == "" {
+		return nil, fmt.Errorf("%w: datasetId is required", domain.ErrValidation)
+	}
+	recipe := defaultRecipe(in.Recipe)
+	base := recipe.BaseModel
+	if strings.TrimSpace(base) == "" {
+		return nil, fmt.Errorf("%w: recipe.baseModel is required", domain.ErrValidation)
+	}
+	itemCount := 0
+	if ds, err := m.svc.GetRecord(ctx, req.Principal, req.DatasetID, ColDatasets, in.DatasetID); err == nil {
+		itemCount = int(asInt64(ds.Data["itemCount"]))
+	}
+	est := EstimateRecipe(recipe, itemCount)
+	name := in.Name
+	if name == "" {
+		name = in.Type + "-" + in.DatasetID
+	}
+	rec, err := m.svc.CreateRecord(ctx, req.Principal, req.DatasetID, ColRuns, "", map[string]any{
+		"name":            name,
+		"type":            in.Type,
+		"baseModel":       base,
+		"datasetId":       in.DatasetID,
+		"recipe":          recipe,
+		"status":          StatusPendingApproval,
+		"approvalState":   ApprovalPending,
+		"estimateCostUsd": est.CostUSD,
+		"estimateSeconds": est.Seconds,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{
+		"record":   rec,
+		"estimate": est,
+		"message":  "Run created as pending_approval. Call trainer.runs.approve to queue it. This is a planning estimate, not a quote.",
+	}, nil
+}
+
+func (m *Module) handleRunApprove(ctx context.Context, req ports.ActionRequest) (any, error) {
+	id, err := recordID(req.Input)
+	if err != nil {
+		return nil, err
+	}
+	rec, err := m.svc.GetRecord(ctx, req.Principal, req.DatasetID, ColRuns, id)
+	if err != nil {
+		return nil, err
+	}
+	if asString(rec.Data["status"]) != StatusPendingApproval {
+		return nil, fmt.Errorf("%w: run %s is %s, not pending_approval", domain.ErrValidation, id, rec.Data["status"])
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	out, err := m.svc.PatchRecord(ctx, req.Principal, req.DatasetID, ColRuns, id, map[string]any{
+		"status":        StatusQueued,
+		"approvalState": ApprovalApproved,
+		"approvedBy":    req.Principal.ID(),
+		"approvedAt":    now,
+	}, rec.Version)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"record": out}, nil
+}
+
+func (m *Module) handleRunReject(ctx context.Context, req ports.ActionRequest) (any, error) {
+	id, err := recordID(req.Input)
+	if err != nil {
+		return nil, err
+	}
+	rec, err := m.svc.GetRecord(ctx, req.Principal, req.DatasetID, ColRuns, id)
+	if err != nil {
+		return nil, err
+	}
+	if asString(rec.Data["status"]) != StatusPendingApproval {
+		return nil, fmt.Errorf("%w: run %s is %s, not pending_approval", domain.ErrValidation, id, rec.Data["status"])
+	}
+	out, err := m.svc.PatchRecord(ctx, req.Principal, req.DatasetID, ColRuns, id, map[string]any{
+		"status":        StatusRejected,
+		"approvalState": ApprovalRejected,
+		"approvedBy":    req.Principal.ID(),
+		"approvedAt":    time.Now().UTC().Format(time.RFC3339),
+	}, rec.Version)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"record": out}, nil
+}
+
+func (m *Module) handleRunCancel(ctx context.Context, req ports.ActionRequest) (any, error) {
+	id, err := recordID(req.Input)
+	if err != nil {
+		return nil, err
+	}
+	rec, err := m.svc.GetRecord(ctx, req.Principal, req.DatasetID, ColRuns, id)
+	if err != nil {
+		return nil, err
+	}
+	st := asString(rec.Data["status"])
+	if st != StatusPendingApproval && st != StatusQueued && st != StatusRunning {
+		return nil, fmt.Errorf("%w: cannot cancel a run in status %s", domain.ErrValidation, st)
+	}
+	out, err := m.svc.PatchRecord(ctx, req.Principal, req.DatasetID, ColRuns, id, map[string]any{
+		"status": StatusCancelled,
+	}, rec.Version)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"record": out}, nil
+}
+
+func (m *Module) handleNextQueued(ctx context.Context, req ports.ActionRequest) (any, error) {
+	page, err := m.svc.QueryRecords(ctx, req.Principal, req.DatasetID, ColRuns, domain.Query{
+		Filter: map[string]string{"status": StatusQueued},
+		Limit:  1,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(page.Records) == 0 {
+		return map[string]any{"record": nil}, nil
+	}
+	return map[string]any{"record": page.Records[0]}, nil
+}
+
+func (m *Module) handleRunClaim(ctx context.Context, req ports.ActionRequest) (any, error) {
+	var in struct {
+		RunID    string `json:"runId"`
+		WorkerID string `json:"workerId"`
+	}
+	_ = json.Unmarshal(req.Input, &in)
+	var rec domain.Record
+	var err error
+	if strings.TrimSpace(in.RunID) != "" {
+		rec, err = m.svc.GetRecord(ctx, req.Principal, req.DatasetID, ColRuns, in.RunID)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		page, qerr := m.svc.QueryRecords(ctx, req.Principal, req.DatasetID, ColRuns, domain.Query{
+			Filter: map[string]string{"status": StatusQueued},
+			Limit:  1,
+		})
+		if qerr != nil {
+			return nil, qerr
+		}
+		if len(page.Records) == 0 {
+			return map[string]any{"record": nil, "claimed": false}, nil
+		}
+		rec = page.Records[0]
+	}
+	if asString(rec.Data["status"]) != StatusQueued {
+		return nil, fmt.Errorf("%w: run %s is %s, not queued (approve first)", domain.ErrValidation, rec.ID, rec.Data["status"])
+	}
+	worker := in.WorkerID
+	if worker == "" {
+		worker = req.Principal.ID()
+	}
+	out, err := m.svc.PatchRecord(ctx, req.Principal, req.DatasetID, ColRuns, rec.ID, map[string]any{
+		"status":   StatusRunning,
+		"workerId": worker,
+	}, rec.Version)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"record": out, "claimed": true}, nil
+}
+
+func (m *Module) handleRunReport(ctx context.Context, req ports.ActionRequest) (any, error) {
+	var in struct {
+		RunID         string         `json:"runId"`
+		Status        string         `json:"status"`
+		Metrics       map[string]any `json:"metrics"`
+		Error         string         `json:"error"`
+		OutputModelID string         `json:"outputModelId"`
+		ActualSeconds int            `json:"actualSeconds"`
+		ArtifactPath  string         `json:"artifactPath"`
+		Quant         string         `json:"quant"`
+	}
+	if err := json.Unmarshal(req.Input, &in); err != nil || strings.TrimSpace(in.RunID) == "" {
+		return nil, fmt.Errorf("%w: runId is required", domain.ErrValidation)
+	}
+	rec, err := m.svc.GetRecord(ctx, req.Principal, req.DatasetID, ColRuns, in.RunID)
+	if err != nil {
+		return nil, err
+	}
+	st := asString(rec.Data["status"])
+	if st != StatusRunning && st != StatusQueued {
+		return nil, fmt.Errorf("%w: cannot report on run in status %s", domain.ErrValidation, st)
+	}
+	next := in.Status
+	if next == "" {
+		next = StatusSucceeded
+	}
+	if next != StatusSucceeded && next != StatusFailed && next != StatusRunning {
+		return nil, fmt.Errorf("%w: status must be running, succeeded or failed", domain.ErrValidation)
+	}
+	patch := map[string]any{"status": next}
+	if in.Metrics != nil {
+		patch["metrics"] = in.Metrics
+	}
+	if in.Error != "" {
+		patch["error"] = in.Error
+	}
+	if in.ActualSeconds > 0 {
+		patch["actualSeconds"] = in.ActualSeconds
+	}
+	if in.OutputModelID != "" {
+		patch["outputModelId"] = in.OutputModelID
+	}
+	if next == StatusSucceeded && in.OutputModelID == "" && in.ArtifactPath != "" {
+		model, merr := m.svc.CreateRecord(ctx, req.Principal, req.DatasetID, ColModels, "", map[string]any{
+			"name":         asString(rec.Data["name"]) + "-out",
+			"baseModel":    rec.Data["baseModel"],
+			"runId":        rec.ID,
+			"promoted":     false,
+			"artifactPath": in.ArtifactPath,
+			"quant":        defaultQuant(in.Quant),
+		})
+		if merr != nil {
+			return nil, merr
+		}
+		patch["outputModelId"] = model.ID
+	}
+	out, err := m.svc.PatchRecord(ctx, req.Principal, req.DatasetID, ColRuns, rec.ID, patch, rec.Version)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"record": out}, nil
+}
+
+func recordID(input json.RawMessage) (string, error) {
+	var in struct {
+		RunID    string `json:"runId"`
+		RecordID string `json:"recordId"`
+		ID       string `json:"id"`
+	}
+	if err := json.Unmarshal(input, &in); err != nil {
+		return "", fmt.Errorf("%w: invalid payload", domain.ErrValidation)
+	}
+	id := strings.TrimSpace(in.RunID)
+	if id == "" {
+		id = strings.TrimSpace(in.RecordID)
+	}
+	if id == "" {
+		id = strings.TrimSpace(in.ID)
+	}
+	if id == "" {
+		return "", fmt.Errorf("%w: runId is required", domain.ErrValidation)
+	}
+	return id, nil
+}
+
+func defaultQuant(q string) string {
+	if q == "" {
+		return "gguf_q8_0"
+	}
+	return q
+}

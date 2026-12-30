@@ -1,0 +1,138 @@
+"""Worker client and stub trainer tests (stdlib only, no GPU, no HF)."""
+
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from threading import Thread
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from llm_trainer_worker.client import TrainerClient  # noqa: E402
+from llm_trainer_worker.export import GGUF_MAGIC, write_stub_gguf  # noqa: E402
+from llm_trainer_worker.recipes import SMOKE_RECIPE, is_stub, recipe_from_run  # noqa: E402
+from llm_trainer_worker.train import dump_items_jsonl, run_training  # noqa: E402
+
+
+class FakeAPI(BaseHTTPRequestHandler):
+    store: dict = {}
+
+    def log_message(self, format: str, *args) -> None:  # noqa: A003
+        return
+
+    def _json(self, code: int, payload) -> None:
+        raw = json.dumps(payload).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_GET(self) -> None:  # noqa: N802
+        if self.path.endswith("/collections/dataset_items/records"):
+            self._json(200, {"records": self.store.get("items", [])})
+            return
+        self._json(404, {"error": "not found"})
+
+    def do_POST(self) -> None:  # noqa: N802
+        length = int(self.headers.get("Content-Length") or 0)
+        body = json.loads(self.rfile.read(length) or b"{}")
+        if self.path.endswith("/actions/trainer.runs.claim"):
+            run = self.store.get("queued")
+            if not run:
+                self._json(200, {"claimed": False, "record": None})
+                return
+            run["data"]["status"] = "running"
+            self.store["queued"] = None
+            self.store["running"] = run
+            self._json(200, {"claimed": True, "record": run})
+            return
+        if self.path.endswith("/actions/trainer.runs.report"):
+            self.store["report"] = body
+            self._json(200, {"record": {"id": body.get("runId"), "data": {"status": body.get("status")}}})
+            return
+        self._json(404, {"error": "unknown action"})
+
+
+class WorkerTests(unittest.TestCase):
+    def test_smoke_recipe_is_cpu(self) -> None:
+        self.assertEqual(SMOKE_RECIPE["device"], "cpu")
+        self.assertFalse(SMOKE_RECIPE["stub"])
+        self.assertIn("tiny-random-Qwen", SMOKE_RECIPE["baseModel"])
+
+    def test_stub_flag(self) -> None:
+        self.assertTrue(is_stub({"stub": True}, None))
+        self.assertTrue(is_stub({}, "1"))
+        self.assertFalse(is_stub(SMOKE_RECIPE, None))
+
+    def test_recipe_from_run_preset_smoke(self) -> None:
+        rec = {"data": {"recipe": {"preset": "smoke", "stub": True}}}
+        r = recipe_from_run(rec)
+        self.assertEqual(r["device"], "cpu")
+        self.assertTrue(r["stub"])
+
+    def test_stub_train_writes_gguf_marker(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            jsonl = out / "train.jsonl"
+            jsonl.write_text("{}\n", encoding="utf-8")
+            metrics = run_training("sft", {"stub": True, "maxSteps": 2, "baseModel": "x"}, jsonl, out)
+            path = Path(metrics["artifactPath"])
+            self.assertTrue(path.exists())
+            self.assertTrue(path.read_bytes().startswith(GGUF_MAGIC))
+            self.assertTrue(metrics["stub"])
+
+    def test_dump_filters_dpo(self) -> None:
+        items = [
+            {"data": {"type": "sft", "datasetId": "ds", "payload": {"id": "s", "type": "sft"}}},
+            {"data": {"type": "dpo", "datasetId": "ds", "payload": {"id": "d", "type": "dpo"}}},
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "x.jsonl"
+            n = dump_items_jsonl(items, path, "dpo")
+            self.assertEqual(n, 1)
+            line = json.loads(path.read_text(encoding="utf-8").splitlines()[0])
+            self.assertEqual(line["id"], "d")
+
+    def test_write_stub_gguf(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            p = write_stub_gguf(Path(tmp) / "m.gguf")
+            self.assertTrue(p.read_bytes().startswith(GGUF_MAGIC))
+
+    def test_client_claim_and_report(self) -> None:
+        FakeAPI.store = {
+            "queued": {
+                "id": "run-1",
+                "data": {
+                    "type": "sft",
+                    "status": "queued",
+                    "datasetId": "ds1",
+                    "recipe": {"preset": "smoke", "stub": True},
+                },
+            },
+            "items": [],
+        }
+        httpd = HTTPServer(("127.0.0.1", 0), FakeAPI)
+        t = Thread(target=httpd.serve_forever, daemon=True)
+        t.start()
+        try:
+            host, port = httpd.server_address
+            c = TrainerClient(f"http://{host}:{port}", "trainer")
+            rec = c.claim("w1")
+            self.assertIsNotNone(rec)
+            self.assertEqual(rec["id"], "run-1")
+            c.report("run-1", "succeeded", artifact_path="artifacts/x.gguf", actual_seconds=2)
+            self.assertEqual(FakeAPI.store["report"]["status"], "succeeded")
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+
+if __name__ == "__main__":
+    unittest.main()

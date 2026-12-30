@@ -1,0 +1,31 @@
+# LLM Trainer worker
+
+Python process that claims `queued` runs from the Go host, trains SFT then DPO
+with Hugging Face TRL (LoRA), merges adapters, and exports GGUF Q8_0.
+
+It talks only to the public REST API (`/api/v1/.../actions/trainer.runs.*`).
+It does not import Go packages and does not write the store itself.
+
+## CPU smoke (no GPU)
+
+The smoke recipe uses `hf-internal-testing/tiny-random-Qwen2ForCausalLM`,
+FP32, CPU, LoRA r=4, 3 steps. A real pass needs `requirements-train.txt` and
+Hugging Face access. Tests and the default quickstart use the stub trainer:
+
+```sh
+LLMTRAINER_STUB=1 PYTHONPATH=worker python3 -m llm_trainer_worker \
+  --base-url http://127.0.0.1:8080 --dataset trainer --once
+```
+
+The stub writes a GGUF-magic marker file under `artifacts/<runId>/model.gguf`
+and reports `succeeded`. It does not download weights.
+
+## Real training
+
+```sh
+pip install -r worker/requirements-train.txt
+export LLAMA_CPP_DIR=/path/to/llama.cpp   # convert + llama-quantize Q8_0
+PYTHONPATH=worker python3 -m llm_trainer_worker --once
+```
+
+Later targets (not the smoke recipe): Qwen3-1.7B, Gemma 3 4B, Liquid LFM.

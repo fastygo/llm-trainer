@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GOWORK: "off"
+      GOPRIVATE: github.com/fastygo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: English only
+        run: bash scripts/check-english.sh
+      - name: go vet
+        run: go vet ./...
+      - name: go test
+        run: go test ./... -count=1
+      - name: go build
+        run: go build -o llm-trainer ./cmd/llm-trainer
+      - name: worker unit tests
+        run: python3 -m unittest discover -s worker/tests -v
+      - name: install, import, approve, stub worker
+        env:
+          LLMTRAINER_ENV: dev
+          LLMTRAINER_OFFLINE: "1"
+          LLMTRAINER_DATA: ${{ runner.temp }}/trainer-data
+          LLMTRAINER_LISTEN: 127.0.0.1:18080
+          LLMTRAINER_STUB: "1"
+        run: |
+          ./llm-trainer install
+          ./llm-trainer import --file testdata/sample.jsonl --dataset godudy-ds-v0
+          ./llm-trainer serve > server.log 2>&1 &
+          pid=$!
+          for i in $(seq 1 40); do
+            if curl -fsS -o /dev/null http://127.0.0.1:18080/healthz; then break; fi
+            sleep 0.25
+          done
+          curl -fsS http://127.0.0.1:18080/healthz >/dev/null
+          curl -fsS http://127.0.0.1:18080/api/v1/capabilities >/dev/null
+          created=$(curl -fsS -X POST http://127.0.0.1:18080/api/v1/datasets/trainer/actions/trainer.runs.create \
+            -H 'Content-Type: application/json' \
+            -d '{"type":"sft","datasetId":"godudy-ds-v0","recipe":{"preset":"smoke","stub":true}}')
+          echo "$created"
+          run_id=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["record"]["id"])' "$created")
+          approved=$(curl -fsS -X POST http://127.0.0.1:18080/api/v1/datasets/trainer/actions/trainer.runs.approve \
+            -H 'Content-Type: application/json' \
+            -d "{\"runId\":\"$run_id\"}")
+          echo "$approved"
+          python3 -c 'import json,sys; d=json.loads(sys.argv[1]); assert d["record"]["data"]["status"]=="queued"' "$approved"
+          PYTHONPATH=worker python3 -m llm_trainer_worker --base-url http://127.0.0.1:18080 --dataset trainer --once --artifacts "$LLMTRAINER_DATA/artifacts"
+          kill $pid
+          cat server.log
