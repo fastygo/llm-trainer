@@ -118,6 +118,35 @@ func succeedStubModel(t *testing.T, svc *service.CoreService, admin domain.Princ
 	return id
 }
 
+func succeedEmbeddingStub(t *testing.T, svc *service.CoreService, admin domain.Principal, datasetID, name string) string {
+	t.Helper()
+	ctx := context.Background()
+	created, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.create", mustJSON(t, map[string]any{
+		"name": name, "type": "embedding", "datasetId": datasetID, "recipe": map[string]any{"preset": "smoke", "stub": true},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	runID := created.(map[string]any)["record"].(domain.Record).ID
+	if _, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.approve", mustJSON(t, map[string]any{"runId": runID})); err != nil {
+		t.Fatal(err)
+	}
+	worker := "w-" + name
+	rec, token := claimWithLease(t, svc, admin, worker)
+	reported, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.report", mustJSON(t, map[string]any{
+		"runId": rec.ID, "status": "succeeded", "workerId": worker, "leaseToken": token,
+		"artifactPath": "artifacts/" + name, "adapterPath": "artifacts/" + name + "-adapter", "quant": "bf16",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := reported.(map[string]any)["record"].(domain.Record).Data["outputModelId"].(string)
+	if id == "" {
+		t.Fatal("missing outputModelId")
+	}
+	return id
+}
+
 func asIntTest(v any) int {
 	switch n := v.(type) {
 	case int:

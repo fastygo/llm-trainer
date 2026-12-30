@@ -86,9 +86,12 @@ type itemSnapshot struct {
 }
 
 type snapRow struct {
-	RecordID string `json:"recordId"`
-	Type     string `json:"type"`
-	Split    string `json:"split"`
+	RecordID      string   `json:"recordId"`
+	Type          string   `json:"type"`
+	Split         string   `json:"split"`
+	Query         string   `json:"query,omitempty"`
+	Positives     []string `json:"positives,omitempty"`
+	HardNegatives []string `json:"hardNegatives,omitempty"`
 }
 
 func snapshotItems(items []domain.Record) itemSnapshot {
@@ -106,7 +109,20 @@ func snapshotItems(items []domain.Record) itemSnapshot {
 			split = SplitTrain
 		}
 		typ := asString(rec.Data["type"])
-		rows = append(rows, snapRow{RecordID: id, Type: typ, Split: split})
+		row := snapRow{RecordID: id, Type: typ, Split: split}
+		if typ == "retrieval" {
+			row.Query = queryTextFromData(rec.Data["query"])
+			if row.Query == "" {
+				row.Query = queryTextFromPayload(rec.Data["payload"])
+			}
+			for _, p := range passagesFromData(rec.Data["positives"]) {
+				row.Positives = append(row.Positives, p.Text)
+			}
+			for _, p := range passagesFromData(rec.Data["hardNegatives"]) {
+				row.HardNegatives = append(row.HardNegatives, p.Text)
+			}
+		}
+		rows = append(rows, row)
 		ids = append(ids, id)
 		splits[split]++
 		if split == SplitTrain {

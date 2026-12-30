@@ -24,6 +24,16 @@ type ArenaSummary struct {
 	ReferenceLeak bool               `json:"referenceLeak"`
 	StubJudge     bool               `json:"stubJudge"`
 	Matrix        []map[string]any   `json:"matrix,omitempty"`
+	Kind          string             `json:"kind,omitempty"`
+	K             int                `json:"k,omitempty"`
+	RecallAtK     float64            `json:"recallAtK,omitempty"`
+	MRR10         float64            `json:"mrrAt10,omitempty"`
+	NDCG10        float64            `json:"ndcgAt10,omitempty"`
+	BaseMRR10     float64            `json:"baseMrrAt10,omitempty"`
+	BaseRecallAtK float64            `json:"baseRecallAtK,omitempty"`
+	BaseNDCG10    float64            `json:"baseNdcgAt10,omitempty"`
+	BeatsBase     bool               `json:"beatsBase,omitempty"`
+	BaseModelID   string             `json:"baseModelId,omitempty"`
 }
 
 func (m *Module) handleEvalArena(ctx context.Context, req ports.ActionRequest) (any, error) {

@@ -8,6 +8,7 @@ UI is the operator console and panel. Worker-only actions are CLI/REST/MCP only.
 | `trainer.validate` | yes | yes | yes | yes | no | no |
 | `trainer.import_jsonl` | yes | yes | yes | yes | no | no |
 | `trainer.datasets.publish` | yes | yes | yes | yes | no | no |
+| `trainer.datasets.mine_hard_negatives` | yes | yes | yes | yes | no | no |
 | `trainer.runs.create` | yes | yes | yes | yes | no | no |
 | `trainer.runs.approve` | yes | yes | yes | yes | yes | no |
 | `trainer.runs.reject` | yes | yes | yes | yes | yes | no |
@@ -21,6 +22,7 @@ UI is the operator console and panel. Worker-only actions are CLI/REST/MCP only.
 | `trainer.eval.score` | yes | yes | yes | yes | no | no |
 | `trainer.eval.human_score` | yes | yes | yes | yes | yes | no |
 | `trainer.eval.arena` | yes | yes | yes | yes | no | no |
+| `trainer.eval.retrieval` | yes | yes | yes | yes | no | no |
 | `trainer.eval.reviewer_queue` | yes | yes | yes | yes | no | no |
 | `trainer.eval.pairwise` | yes | yes | yes | yes | yes | no |
 | `trainer.eval.rag_compare` | yes | yes | yes | yes | no | no |
