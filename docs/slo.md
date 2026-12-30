@@ -55,5 +55,5 @@ The worker is a separate process and must survive API restarts by retrying claim
 ## What we do not promise
 
 - GPU-hour quotes (estimates are planning figures).
-- Hugging Face or llama.cpp availability in CI.
+- llama.cpp availability in CI (cpu-smoke still trains and writes a GGUF marker without LLAMA_CPP_DIR).
 - Multi-region replication.

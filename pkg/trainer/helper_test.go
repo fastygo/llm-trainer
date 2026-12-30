@@ -61,6 +61,29 @@ func seedArenaCases(t *testing.T, svc *service.CoreService, admin domain.Princip
 	}
 }
 
+func claimWithLease(t *testing.T, svc *service.CoreService, admin domain.Principal, worker string) (domain.Record, string) {
+	t.Helper()
+	out, err := svc.ExecuteAction(context.Background(), admin, testServerDataset, "trainer.runs.claim", mustJSON(t, map[string]any{
+		"workerId": worker,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrap := out.(map[string]any)
+	if wrap["claimed"] != true {
+		t.Fatalf("claim failed: %+v", wrap)
+	}
+	rec := wrap["record"].(domain.Record)
+	token, _ := wrap["leaseToken"].(string)
+	if token == "" {
+		token, _ = rec.Data["leaseToken"].(string)
+	}
+	if token == "" {
+		t.Fatal("claim must return leaseToken")
+	}
+	return rec, token
+}
+
 func mustJSON(t *testing.T, v any) json.RawMessage {
 	t.Helper()
 	b, err := json.Marshal(v)

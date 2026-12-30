@@ -98,6 +98,27 @@ func TestRunCreateEmptyTrainSetFails(t *testing.T) {
 	}
 }
 
+func TestDPORequiresFromRunID(t *testing.T) {
+	svc, _, admin := setup(t)
+	ctx := context.Background()
+	if _, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.import_jsonl", mustJSON(t, map[string]any{
+		"datasetId": "ds1", "createDataset": true, "jsonl": fourTypes,
+	})); err != nil {
+		t.Fatal(err)
+	}
+	_, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.create", mustJSON(t, map[string]any{
+		"type": "dpo", "datasetId": "ds1", "recipe": map[string]any{"preset": "smoke"},
+	}))
+	if err == nil {
+		t.Fatal("non-stub DPO without fromRunId must fail")
+	}
+	if _, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.create", mustJSON(t, map[string]any{
+		"type": "dpo", "datasetId": "ds1", "recipe": map[string]any{"preset": "smoke", "stub": true},
+	})); err != nil {
+		t.Fatalf("stub DPO may omit fromRunId: %v", err)
+	}
+}
+
 func TestRunBindsDatasetVersion(t *testing.T) {
 	svc, _, admin := setup(t)
 	ctx := context.Background()

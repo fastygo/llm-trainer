@@ -56,6 +56,12 @@ class TrainerClient:
             data = json.loads(resp.read().decode("utf-8"))
         return list(data.get("records") or [])
 
+    def get_record(self, collection: str, record_id: str) -> dict[str, Any]:
+        url = f"{self.base_url}/api/v1/datasets/{self.dataset_id}/collections/{collection}/records/{record_id}"
+        req = urllib.request.Request(url, headers=self._headers())
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
     def next_queued(self) -> dict[str, Any] | None:
         out = self.action("trainer.runs.next_queued", {})
         rec = (out or {}).get("record")
@@ -77,6 +83,7 @@ class TrainerClient:
         metrics: dict[str, Any] | None = None,
         error: str = "",
         artifact_path: str = "",
+        adapter_path: str = "",
         actual_seconds: int = 0,
         quant: str = "gguf_q8_0",
         worker_id: str = "",
@@ -96,6 +103,8 @@ class TrainerClient:
             payload["error"] = error
         if artifact_path:
             payload["artifactPath"] = artifact_path
+        if adapter_path:
+            payload["adapterPath"] = adapter_path
         if actual_seconds:
             payload["actualSeconds"] = actual_seconds
         return self.action("trainer.runs.report", payload)

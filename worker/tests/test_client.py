@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -17,7 +19,13 @@ if str(ROOT) not in sys.path:
 from llm_trainer_worker.client import TrainerClient  # noqa: E402
 from llm_trainer_worker.export import GGUF_MAGIC, write_stub_gguf  # noqa: E402
 from llm_trainer_worker.recipes import SMOKE_RECIPE, is_stub, recipe_from_run  # noqa: E402
-from llm_trainer_worker.train import dump_items_jsonl, run_training  # noqa: E402
+from llm_trainer_worker.train import (  # noqa: E402
+    dump_items_jsonl,
+    format_chat_prompt,
+    peft_adapter_load_kwargs,
+    run_training,
+    _metrics_from_trainer,
+)
 
 
 class FakeAPI(BaseHTTPRequestHandler):
@@ -35,8 +43,13 @@ class FakeAPI(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_GET(self) -> None:  # noqa: N802
+        self.store["auth"] = self.headers.get("Authorization")
         if self.path.endswith("/collections/dataset_items/records"):
             self._json(200, {"records": self.store.get("items", [])})
+            return
+        if "/collections/runs/records/" in self.path:
+            run = self.store.get("running") or self.store.get("queued") or {"id": "run-1", "data": {"status": "running"}}
+            self._json(200, run)
             return
         self._json(404, {"error": "not found"})
 
@@ -81,6 +94,59 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(r["device"], "cpu")
         self.assertTrue(r["stub"])
 
+    def test_metrics_prefer_train_loss_over_zero_from_summary_row(self) -> None:
+        class State:
+            log_history = [
+                {"loss": 5.4569, "epoch": 0.25, "step": 1},
+                {"loss": 5.4366, "epoch": 0.5, "step": 2},
+                {"loss": 5.4363, "epoch": 0.75, "step": 3},
+                {
+                    "train_runtime": 0.0155,
+                    "train_loss": 5.443295319875081,
+                    "epoch": 0.75,
+                    "step": 3,
+                },
+            ]
+            global_step = 3
+
+        class Trainer:
+            state = State()
+
+        metrics = _metrics_from_trainer(Trainer(), 3)
+        self.assertAlmostEqual(metrics["loss"], 5.443295319875081)
+        self.assertEqual(metrics["steps"], 3)
+
+    def test_metrics_fall_back_to_last_step_loss(self) -> None:
+        class State:
+            log_history = [
+                {"loss": 1.5, "step": 1},
+                {"loss": 1.1, "step": 2},
+            ]
+            global_step = 2
+
+        class Trainer:
+            state = State()
+
+        metrics = _metrics_from_trainer(Trainer(), 2)
+        self.assertAlmostEqual(metrics["loss"], 1.1)
+        self.assertEqual(metrics["steps"], 2)
+
+    def test_peft_adapter_reload_is_trainable(self) -> None:
+        self.assertTrue(peft_adapter_load_kwargs().get("is_trainable"))
+
+    def test_smoke_base_model_env_overrides_hub_id(self) -> None:
+        rec = {
+            "data": {
+                "recipe": {
+                    "preset": "smoke",
+                    "baseModel": "hf-internal-testing/tiny-random-Qwen2ForCausalLM",
+                }
+            }
+        }
+        with patch.dict(os.environ, {"LLMTRAINER_SMOKE_MODEL": "/tmp/tiny-qwen2"}):
+            r = recipe_from_run(rec)
+        self.assertEqual(r["baseModel"], "/tmp/tiny-qwen2")
+
     def test_stub_train_writes_gguf_marker(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
@@ -108,6 +174,34 @@ class WorkerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             p = write_stub_gguf(Path(tmp) / "m.gguf")
             self.assertTrue(p.read_bytes().startswith(GGUF_MAGIC))
+
+    def test_chat_template_includes_rag_context(self) -> None:
+        text = format_chat_prompt(
+            [{"role": "user", "content": "What is YSELF?"}, {"role": "assistant", "content": "A page."}],
+            context=[{"doc_id": "ux", "text": "Mine vs Everyone"}],
+        )
+        self.assertIn("Mine vs Everyone", text)
+        self.assertIn("What is YSELF?", text)
+
+    def test_recipe_keeps_caller_steps(self) -> None:
+        rec = {"data": {"recipe": {"preset": "smoke", "maxSteps": 12, "maxSeqLen": 128, "stub": True}}}
+        r = recipe_from_run(rec)
+        self.assertEqual(r["maxSteps"], 12)
+        self.assertEqual(r["maxSeqLen"], 128)
+        self.assertTrue(r["stub"])
+
+    def test_stub_cancel_event_stops(self) -> None:
+        class Flag:
+            def is_set(self) -> bool:
+                return True
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            jsonl = out / "train.jsonl"
+            jsonl.write_text("{}\n", encoding="utf-8")
+            with self.assertRaises(RuntimeError) as ctx:
+                run_training("sft", {"stub": True, "maxSteps": 2, "baseModel": "x"}, jsonl, out, cancel_event=Flag())
+            self.assertIn("cancel", str(ctx.exception).lower())
 
     def test_empty_train_refuses(self) -> None:
         items = [

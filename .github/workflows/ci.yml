@@ -83,9 +83,8 @@ jobs:
           cat server.log
 
   cpu-smoke:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       GOWORK: "off"
       GOPRIVATE: github.com/fastygo
@@ -97,30 +96,24 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: real tiny-random Qwen2 LoRA on CPU
+      - name: pin and install training extras
+        env:
+          HF_HOME: ${{ runner.temp }}/hf
+        run: pip install -r worker/requirements-train.txt
+      - name: materialize tiny Qwen2
+        env:
+          HF_HUB_OFFLINE: "1"
+          TRANSFORMERS_OFFLINE: "1"
+          TINY_QWEN: ${{ runner.temp }}/tiny-qwen2
+        run: python3 scripts/make_tiny_qwen2.py --out "$TINY_QWEN"
+      - name: end-to-end CPU cycle
         env:
           LLMTRAINER_ENV: dev
           LLMTRAINER_OFFLINE: "1"
           LLMTRAINER_DATA: ${{ runner.temp }}/trainer-data
           LLMTRAINER_LISTEN: 127.0.0.1:18080
-        run: |
-          pip install -r worker/requirements-train.txt
-          go build -o llm-trainer ./cmd/llm-trainer
-          ./llm-trainer install
-          ./llm-trainer import --file testdata/sample.jsonl --dataset godudy-ds-v0
-          ./llm-trainer serve > server.log 2>&1 &
-          pid=$!
-          for i in $(seq 1 40); do
-            if curl -fsS -o /dev/null http://127.0.0.1:18080/healthz; then break; fi
-            sleep 0.25
-          done
-          created=$(curl -fsS -X POST http://127.0.0.1:18080/api/v1/datasets/trainer/actions/trainer.runs.create \
-            -H 'Content-Type: application/json' \
-            -d '{"type":"sft","datasetId":"godudy-ds-v0","recipe":{"preset":"smoke"}}')
-          run_id=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["record"]["id"])' "$created")
-          curl -fsS -X POST http://127.0.0.1:18080/api/v1/datasets/trainer/actions/trainer.runs.approve \
-            -H 'Content-Type: application/json' \
-            -d "{\"runId\":\"$run_id\"}"
-          PYTHONPATH=worker python3 -m llm_trainer_worker --base-url http://127.0.0.1:18080 --dataset trainer --once --artifacts "$LLMTRAINER_DATA/artifacts"
-          kill $pid
-          cat server.log
+          LLMTRAINER_SMOKE_MODEL: ${{ runner.temp }}/tiny-qwen2
+          HF_HOME: ${{ runner.temp }}/hf
+          HF_HUB_OFFLINE: "1"
+          TRANSFORMERS_OFFLINE: "1"
+        run: bash scripts/cpu-cycle.sh

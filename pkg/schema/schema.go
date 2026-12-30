@@ -140,7 +140,8 @@ const entityModelJSON = `{
         {"name": "error", "type": "text"},
         {"name": "workerId", "type": "string"},
         {"name": "leaseToken", "type": "string"},
-        {"name": "leaseUntil", "type": "datetime"}
+        {"name": "leaseUntil", "type": "datetime"},
+        {"name": "adapterPath", "type": "string"}
       ]
     },
     {

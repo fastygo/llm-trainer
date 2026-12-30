@@ -116,13 +116,10 @@ func leaseHolds(rec domain.Record, workerID, token string) bool {
 	if heldToken == "" && heldWorker == "" {
 		return true
 	}
-	if token != "" && token == heldToken {
-		return true
+	if heldToken != "" {
+		return token != "" && token == heldToken
 	}
-	if workerID != "" && workerID == heldWorker {
-		return true
-	}
-	return false
+	return workerID != "" && workerID == heldWorker
 }
 
 func (m *Module) listByStatus(ctx context.Context, p domain.Principal, datasetID, collection, field, value string) ([]domain.Record, error) {

@@ -10,13 +10,23 @@ from .export import convert_to_gguf_q8_0, write_stub_gguf
 from .recipes import is_stub
 
 
+def peft_adapter_load_kwargs() -> dict[str, Any]:
+    """Reload a saved SFT adapter so DPO can keep training it.
+
+    PeftModel.from_pretrained defaults to inference mode (frozen LoRA). DPO then
+    fails with "element 0 of tensors does not require grad".
+    """
+    return {"is_trainable": True}
+
+
 def dump_items_jsonl(
     items: list[dict[str, Any]],
     path: Path,
     run_type: str,
     train_ids: list[str] | None = None,
+    split: str = "train",
 ) -> int:
-    """Write train-split dataset_items as JSONL. Validation/test/holdout rows are skipped."""
+    """Write dataset_items as JSONL for one split (train or validation)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     allowed = set(train_ids or [])
     n = 0
@@ -24,11 +34,11 @@ def dump_items_jsonl(
         for rec in items:
             data = rec.get("data") or rec
             payload = data.get("payload") or data
-            split = str(data.get("split") or payload.get("split") or "")
-            if split != "train":
+            item_split = str(data.get("split") or payload.get("split") or "")
+            if split and item_split != split:
                 continue
             rid = str(data.get("recordId") or payload.get("id") or rec.get("id") or "")
-            if allowed and rid not in allowed:
+            if allowed and rid not in allowed and split == "train":
                 continue
             if run_type == "dpo" and data.get("type") not in ("dpo",):
                 continue
@@ -37,46 +47,109 @@ def dump_items_jsonl(
     return n
 
 
+def context_text(context: Any) -> str:
+    if not context:
+        return ""
+    bits: list[str] = []
+    if isinstance(context, str):
+        return context.strip()
+    if isinstance(context, list):
+        for item in context:
+            if isinstance(item, dict):
+                bits.append(str(item.get("text") or item.get("content") or item.get("doc") or ""))
+            else:
+                bits.append(str(item))
+    elif isinstance(context, dict):
+        bits.append(str(context.get("text") or context.get("content") or ""))
+    return "\n".join(b for b in bits if b.strip())
+
+
+def format_chat_prompt(messages: list[dict[str, Any]] | None, context: Any = None, tokenizer: Any = None) -> str:
+    """Build a training prompt with optional RAG context and the model's chat template."""
+    rag = context_text(context)
+    turns: list[dict[str, str]] = []
+    for m in messages or []:
+        turns.append({"role": str(m.get("role") or "user"), "content": str(m.get("content") or "")})
+    if rag:
+        injected = False
+        for t in turns:
+            if t["role"] == "system":
+                t["content"] = t["content"].rstrip() + "\n\nContext:\n" + rag
+                injected = True
+                break
+        if not injected:
+            turns.insert(0, {"role": "system", "content": "Use the following context when it is relevant.\n" + rag})
+    if tokenizer is not None and hasattr(tokenizer, "apply_chat_template"):
+        try:
+            return tokenizer.apply_chat_template(turns, tokenize=False, add_generation_prompt=False)
+        except Exception:  # noqa: BLE001 — fall back to a plain role: content transcript
+            pass
+    return "\n".join(f"{t['role']}: {t['content']}" for t in turns if t["content"].strip())
+
+
 def run_training(
     run_type: str,
     recipe: dict[str, Any],
     jsonl_path: Path,
     out_dir: Path,
     env_stub: str | None = None,
+    val_jsonl_path: Path | None = None,
+    from_adapter: Path | None = None,
+    cancel_event: Any = None,
 ) -> dict[str, Any]:
     """Train and export. Returns metrics and the GGUF path."""
     if not jsonl_path.exists() or not jsonl_path.read_text(encoding="utf-8").strip():
         raise RuntimeError("no train-split records; refusing to train on an empty set")
     out_dir.mkdir(parents=True, exist_ok=True)
     gguf_path = out_dir / "model.gguf"
+    adapter_dir = out_dir / "adapter"
     if is_stub(recipe, env_stub):
+        if cancel_event is not None and getattr(cancel_event, "is_set", lambda: False)():
+            raise RuntimeError("run cancelled")
         write_stub_gguf(gguf_path, f"stub {run_type} {recipe.get('baseModel', '')}")
+        adapter_dir.mkdir(parents=True, exist_ok=True)
+        (adapter_dir / "stub.txt").write_text("stub adapter\n", encoding="utf-8")
         return {
             "loss": 0.0,
             "steps": int(recipe.get("maxSteps") or 1),
             "stub": True,
             "artifactPath": str(gguf_path),
+            "adapterPath": str(adapter_dir),
             "quant": "gguf_q8_0",
         }
 
-    merged = _train_hf(run_type, recipe, jsonl_path, out_dir)
+    merged, adapter_dir, metrics = _train_hf(
+        run_type, recipe, jsonl_path, out_dir,
+        val_jsonl_path=val_jsonl_path,
+        from_adapter=from_adapter,
+        cancel_event=cancel_event,
+    )
     convert_to_gguf_q8_0(merged, gguf_path)
-    return {
-        "loss": 0.0,
-        "steps": int(recipe.get("maxSteps") or 1),
+    metrics.update({
         "stub": False,
         "artifactPath": str(gguf_path),
+        "adapterPath": str(adapter_dir),
         "quant": "gguf_q8_0",
-    }
+        "merged": True,
+    })
+    return metrics
 
 
-def _train_hf(run_type: str, recipe: dict[str, Any], jsonl_path: Path, out_dir: Path) -> Path:
+def _train_hf(
+    run_type: str,
+    recipe: dict[str, Any],
+    jsonl_path: Path,
+    out_dir: Path,
+    val_jsonl_path: Path | None = None,
+    from_adapter: Path | None = None,
+    cancel_event: Any = None,
+) -> tuple[Path, Path, dict[str, Any]]:
     """LoRA SFT (and DPO) on CPU or CUDA. Heavy imports are local so tests stay light."""
     try:
         import torch
         from datasets import Dataset
         from peft import LoraConfig, PeftModel, TaskType, get_peft_model
-        from transformers import AutoModelForCausalLM, AutoTokenizer
+        from transformers import AutoModelForCausalLM, AutoTokenizer, TrainerCallback
         from trl import DPOConfig, DPOTrainer, SFTConfig, SFTTrainer
     except ImportError as exc:
         raise RuntimeError(
@@ -95,20 +168,57 @@ def _train_hf(run_type: str, recipe: dict[str, Any], jsonl_path: Path, out_dir: 
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token or tok.unk_token
     model = AutoModelForCausalLM.from_pretrained(base, torch_dtype=dtype, trust_remote_code=True)
-    lora = LoraConfig(
-        r=int(recipe.get("loraR") or 4),
-        lora_alpha=int(recipe.get("loraAlpha") or 8),
-        task_type=TaskType.CAUSAL_LM,
-        target_modules=_guess_targets(model),
-    )
-    model = get_peft_model(model, lora)
+    pos = int(getattr(model.config, "max_position_embeddings", 0) or 0)
+    tok.model_max_length = max(int(getattr(tok, "model_max_length", 0) or 0), max_seq * 2, pos, max_seq)
+    if from_adapter and Path(from_adapter).exists():
+        model = PeftModel.from_pretrained(model, str(from_adapter), **peft_adapter_load_kwargs())
+        model.train()
+    else:
+        if run_type == "dpo" and recipe.get("fromRunId"):
+            raise RuntimeError("dpo fromRunId adapter was not found at " + str(from_adapter or ""))
+        lora = LoraConfig(
+            r=int(recipe.get("loraR") or 4),
+            lora_alpha=int(recipe.get("loraAlpha") or 8),
+            task_type=TaskType.CAUSAL_LM,
+            target_modules=_guess_targets(model),
+        )
+        model = get_peft_model(model, lora)
 
-    rows = _load_sft_rows(jsonl_path) if run_type == "sft" else _load_dpo_rows(jsonl_path)
+    rows = _load_sft_rows(jsonl_path, tok) if run_type == "sft" else _load_dpo_rows(jsonl_path, tok)
     if not rows:
         raise RuntimeError("no train-split records; refusing to train on an empty set")
     ds = Dataset.from_list(rows)
+    eval_ds = None
+    if run_type == "sft" and val_jsonl_path and val_jsonl_path.exists() and val_jsonl_path.read_text(encoding="utf-8").strip():
+        val_rows = _load_sft_rows(val_jsonl_path, tok)
+        if val_rows:
+            eval_ds = Dataset.from_list(val_rows)
     adapter_dir = out_dir / "adapter"
     adapter_dir.mkdir(parents=True, exist_ok=True)
+
+    callbacks: list[Any] = []
+    if cancel_event is not None:
+
+        class _Cancel(TrainerCallback):  # type: ignore[misc]
+            def on_step_end(self, args, state, control, **kwargs):  # noqa: ANN001, ANN003
+                if cancel_event.is_set():
+                    control.should_training_stop = True
+                    raise RuntimeError("run cancelled")
+                return control
+
+        callbacks.append(_Cancel())
+
+    eval_kwargs: dict[str, Any] = {}
+    if eval_ds is not None:
+        eval_kwargs = {
+            "eval_strategy": "steps",
+            "eval_steps": 1,
+            "load_best_model_at_end": True,
+            "metric_for_best_model": "loss",
+            "save_strategy": "steps",
+            "save_steps": 1,
+            "save_total_limit": 1,
+        }
 
     if run_type == "dpo":
         args = DPOConfig(
@@ -117,14 +227,19 @@ def _train_hf(run_type: str, recipe: dict[str, Any], jsonl_path: Path, out_dir: 
             per_device_train_batch_size=1,
             learning_rate=lr,
             logging_steps=1,
-            save_strategy="no",
+            save_strategy=eval_kwargs.get("save_strategy", "no"),
             report_to=[],
             bf16=dtype == torch.bfloat16,
             fp16=False,
             max_length=max_seq,
+            max_prompt_length=max(16, max_seq // 2),
             remove_unused_columns=False,
+            **{k: v for k, v in eval_kwargs.items() if k != "save_strategy"},
         )
-        trainer = DPOTrainer(model=model, args=args, train_dataset=ds, processing_class=tok)
+        trainer = DPOTrainer(
+            model=model, args=args, train_dataset=ds, eval_dataset=eval_ds,
+            processing_class=tok, callbacks=callbacks or None,
+        )
     else:
         args = SFTConfig(
             output_dir=str(adapter_dir),
@@ -132,22 +247,28 @@ def _train_hf(run_type: str, recipe: dict[str, Any], jsonl_path: Path, out_dir: 
             per_device_train_batch_size=1,
             learning_rate=lr,
             logging_steps=1,
-            save_strategy="no",
+            save_strategy=eval_kwargs.get("save_strategy", "no"),
             report_to=[],
             bf16=dtype == torch.bfloat16,
             fp16=False,
             max_seq_length=max_seq,
             dataset_text_field="text",
+            **{k: v for k, v in eval_kwargs.items() if k != "save_strategy"},
         )
-        trainer = SFTTrainer(model=model, args=args, train_dataset=ds, processing_class=tok)
+        trainer = SFTTrainer(
+            model=model, args=args, train_dataset=ds, eval_dataset=eval_ds,
+            processing_class=tok, callbacks=callbacks or None,
+        )
 
     trainer.train()
+    model.save_pretrained(adapter_dir)
+    tok.save_pretrained(adapter_dir)
     merged_dir = out_dir / "merged"
     merged_dir.mkdir(parents=True, exist_ok=True)
     merged_model = model.merge_and_unload() if isinstance(model, PeftModel) else model
     merged_model.save_pretrained(merged_dir)
     tok.save_pretrained(merged_dir)
-    return merged_dir
+    return merged_dir, adapter_dir, _metrics_from_trainer(trainer, max_steps)
 
 
 def _guess_targets(model: Any) -> list[str]:
@@ -158,7 +279,33 @@ def _guess_targets(model: Any) -> list[str]:
     return ["q_proj", "v_proj"]
 
 
-def _load_sft_rows(path: Path) -> list[dict[str, str]]:
+def _metrics_from_trainer(trainer: Any, max_steps: int) -> dict[str, Any]:
+    """Report the trainer's real train_loss (not 0.0 from a summary row that only has step)."""
+    state = getattr(trainer, "state", None)
+    hist = list(getattr(state, "log_history", None) or [])
+    train_loss = None
+    step_loss = None
+    eval_loss = None
+    steps = int(getattr(state, "global_step", 0) or 0) or max_steps
+    for row in hist:
+        if not isinstance(row, dict):
+            continue
+        if "eval_loss" in row:
+            eval_loss = float(row["eval_loss"])
+        if "train_loss" in row:
+            train_loss = float(row["train_loss"])
+        if "loss" in row:
+            step_loss = float(row["loss"])
+        if "step" in row:
+            steps = int(row["step"])
+    loss = train_loss if train_loss is not None else (step_loss if step_loss is not None else 0.0)
+    out: dict[str, Any] = {"loss": loss, "steps": steps}
+    if eval_loss is not None:
+        out["eval_loss"] = eval_loss
+    return out
+
+
+def _load_sft_rows(path: Path, tokenizer: Any = None) -> list[dict[str, str]]:
     rows: list[dict[str, str]] = []
     if not path.exists():
         return rows
@@ -166,14 +313,13 @@ def _load_sft_rows(path: Path) -> list[dict[str, str]]:
         if not line.strip():
             continue
         rec = json.loads(line)
-        msgs = rec.get("messages") or []
-        text = "\n".join(f"{m.get('role')}: {m.get('content')}" for m in msgs)
+        text = format_chat_prompt(rec.get("messages") or [], rec.get("context"), tokenizer)
         if text.strip():
             rows.append({"text": text})
     return rows
 
 
-def _load_dpo_rows(path: Path) -> list[dict[str, str]]:
+def _load_dpo_rows(path: Path, tokenizer: Any = None) -> list[dict[str, str]]:
     rows: list[dict[str, str]] = []
     if not path.exists():
         return rows
@@ -183,9 +329,8 @@ def _load_dpo_rows(path: Path) -> list[dict[str, str]]:
         rec = json.loads(line)
         if rec.get("type") != "dpo":
             continue
-        prompt = "\n".join(
-            f"{m.get('role')}: {m.get('content')}" for m in rec.get("messages") or [] if m.get("role") != "assistant"
-        )
+        prompt_msgs = [m for m in rec.get("messages") or [] if m.get("role") != "assistant"]
+        prompt = format_chat_prompt(prompt_msgs, rec.get("context"), tokenizer)
         chosen = " ".join(m.get("content", "") for m in rec.get("chosen") or [])
         rejected = " ".join(m.get("content", "") for m in rec.get("rejected") or [])
         if prompt and chosen and rejected:

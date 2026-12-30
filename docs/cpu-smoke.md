@@ -1,8 +1,11 @@
 # CPU smoke (tiny-random Qwen2, TRL LoRA)
 
-PR CI uses the stub trainer (`LLMTRAINER_STUB=1`). A real CPU pass is a local target
-(and an optional `workflow_dispatch` job) because it downloads Hugging Face weights and
-needs several minutes on 8 vCPU / 15 GB RAM.
+PR CI job `test` uses the stub trainer (`LLMTRAINER_STUB=1`). Job `cpu-smoke` installs
+pinned `worker/requirements-train.txt`, writes a tiny random Qwen2 checkpoint locally
+(`scripts/make_tiny_qwen2.py`, no Hugging Face Hub), and runs the real cycle
+(import → version → SFT → DPO from the SFT adapter → eval → promote → export → bundle).
+Set `LLMTRAINER_SMOKE_MODEL` to a local folder to skip Hub; the worker uses that path
+for the smoke recipe.
 
 ## Recipe
 
@@ -11,6 +14,7 @@ Pinned in `testdata/recipes/smoke.json` and `trainer.SmokeRecipe()`:
 - Base: `hf-internal-testing/tiny-random-Qwen2ForCausalLM`
 - Device: CPU, precision FP32
 - Method: LoRA r=4, alpha=8, max_steps=3, seq_len=64
+- Local tiny checkpoint: 256 positions so DPO prompt+response fits; DPO reloads the SFT adapter with `is_trainable=True`
 - Cost estimate: $0
 
 ## Local run
