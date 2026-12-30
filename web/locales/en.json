@@ -1,0 +1,19 @@
+{
+  "app.title": "LLM Trainer",
+  "nav.datasets": "Datasets",
+  "nav.items": "Dataset items",
+  "nav.experiments": "Experiments",
+  "nav.scores": "Scores",
+  "nav.queues": "Annotation queues",
+  "nav.scoreconfig": "Score configs",
+  "nav.compare": "Experiment comparison",
+  "nav.runs": "Runs",
+  "nav.preview": "Training preview",
+  "nav.ops": "Operations",
+  "nav.models": "Model registry",
+  "nav.exports": "Export",
+  "nav.bundles": "Bundle",
+  "action.approveSpend": "Approve spend",
+  "action.import": "Import",
+  "action.validate": "Validate"
+}

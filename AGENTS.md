@@ -32,7 +32,7 @@ is only enabled in explicit dev mode. Approve and promote are owner-only (`schem
 
 ## Rules
 
-- English only in the repository (code, comments, commits, docs, tests, UI copy). `scripts/check-english.sh` fails on Cyrillic.
+- English only in developer-facing surfaces (code, comments, commits, docs, tests, API, MCP tool names/descriptions/errors, CLI). Russian is allowed only in UI locale JSON under `**/locales/*.json`. `scripts/check-english.sh` fails on Cyrillic outside those files.
 - Never commit secrets, API keys, or `data/`.
 - No outbound telemetry.
 - Read `docs/adr/` (including ADR-0007 contract and ADR-0008 autonomous mode) and `docs/slo.md` before changing architecture or adding a hot path.

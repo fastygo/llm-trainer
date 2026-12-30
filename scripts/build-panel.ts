@@ -29,6 +29,7 @@ else if (mode === "build") {
   writeFileSync(indexPath, index);
   cpSync(join(root, "web", "overlay.js"), join(dist, "overlay.js"));
   cpSync(join(root, "web", "console.html"), join(dist, "console.html"));
+  cpSync(join(root, "web", "locales"), join(dist, "locales"), { recursive: true });
   console.log("Copied the core panel build to cmd/llm-trainer/dist");
 } else {
   console.error("usage: build-panel.ts [build|check|test]");
