@@ -64,14 +64,20 @@ def tokenize_prompt_completion(
     max_seq: int,
 ) -> dict[str, list[int]]:
     """Tokenize prompt+completion and mask prompt labels with MASK_ID (-100)."""
-    prompt_ids = list(tokenizer(prompt, add_special_tokens=False)["input_ids"])
-    completion_ids = list(tokenizer(completion, add_special_tokens=False)["input_ids"])
+    cap = max_seq if max_seq > 0 else None
+    prompt_ids = list(_encode_ids(tokenizer, prompt, cap))
+    if cap is not None:
+        room = max(0, cap - len(prompt_ids))
+        completion_ids = list(_encode_ids(tokenizer, completion, room))
+    else:
+        completion_ids = list(_encode_ids(tokenizer, completion, None))
     eos = getattr(tokenizer, "eos_token_id", None)
     if eos is not None and (not completion_ids or completion_ids[-1] != int(eos)):
-        completion_ids = completion_ids + [int(eos)]
+        if cap is None or len(prompt_ids) + len(completion_ids) < cap:
+            completion_ids = completion_ids + [int(eos)]
     full = prompt_ids + completion_ids
-    if max_seq > 0:
-        full = full[:max_seq]
+    if cap is not None:
+        full = full[:cap]
     prompt_len = min(len(prompt_ids), len(full))
     labels = mask_prompt_labels(full, prompt_len)
     return {
@@ -79,3 +85,23 @@ def tokenize_prompt_completion(
         "attention_mask": [1] * len(full),
         "labels": labels,
     }
+
+
+def _encode_ids(tokenizer: Any, text: str, max_len: int | None) -> list[int]:
+    """Encode text; honor max_len via tokenizer truncation and a hard slice.
+
+    max_len None means no cap. max_len 0 means empty (no remaining room).
+    """
+    if max_len is not None and max_len <= 0:
+        return []
+    kwargs: dict[str, Any] = {"add_special_tokens": False}
+    if max_len is not None:
+        kwargs["truncation"] = True
+        kwargs["max_length"] = max_len
+    try:
+        ids = list(tokenizer(text, **kwargs)["input_ids"])
+    except TypeError:
+        ids = list(tokenizer(text, add_special_tokens=False)["input_ids"])
+    if max_len is not None:
+        return ids[:max_len]
+    return ids

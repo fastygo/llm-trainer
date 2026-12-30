@@ -93,12 +93,18 @@ def format_chat_prompt(
         if not injected:
             turns.insert(0, {"role": "system", "content": "Use the following context when it is relevant.\n" + rag})
     if tokenizer is not None and hasattr(tokenizer, "apply_chat_template"):
+        saved = getattr(tokenizer, "model_max_length", None)
         try:
+            # Formatting must not warn/fail on model_max_length; training truncates to maxSeqLen.
+            tokenizer.model_max_length = 10**9
             return tokenizer.apply_chat_template(
                 turns, tokenize=False, add_generation_prompt=add_generation_prompt,
             )
         except Exception:  # noqa: BLE001 — fall back to a plain role: content transcript
             pass
+        finally:
+            if saved is not None:
+                tokenizer.model_max_length = saved
     text = "\n".join(f"{t['role']}: {t['content']}" for t in turns if t["content"].strip())
     if add_generation_prompt:
         text = text + "\nassistant: "
@@ -217,7 +223,9 @@ def _train_hf(
         tok.pad_token = tok.eos_token or tok.unk_token
     model = AutoModelForCausalLM.from_pretrained(base, torch_dtype=dtype, trust_remote_code=True)
     pos = int(getattr(model.config, "max_position_embeddings", 0) or 0)
-    tok.model_max_length = max(int(getattr(tok, "model_max_length", 0) or 0), max_seq * 2, pos, max_seq)
+    if pos > 0:
+        max_seq = min(max_seq, pos)
+    tok.model_max_length = max_seq
     if from_adapter and Path(from_adapter).exists():
         model = PeftModel.from_pretrained(model, str(from_adapter), **peft_adapter_load_kwargs())
         model.train()
@@ -323,7 +331,7 @@ def _train_hf(
         extra: dict[str, Any] = {}
         if tokenized:
             extra["data_collator"] = DataCollatorForSeq2Seq(
-                tokenizer=tok, padding=True, label_pad_token_id=MASK_ID,
+                tokenizer=tok, padding=True, label_pad_token_id=MASK_ID, max_length=max_seq,
             )
         trainer = SFTTrainer(
             **_trainer_init_kwargs(

@@ -23,5 +23,6 @@ serving. Mixing vectors from a different `artifactSha256` / `quant` is
 refused. Training and eval never require a vector database; CI uses an
 in-memory adapter and fake HTTP servers.
 
-CI installs llama.cpp (`scripts/install-llama-cpp.sh`). Local CPU embedding
-smoke skips only when llama.cpp is unavailable, with an explicit reason.
+CI installs llama.cpp (`scripts/install-llama-cpp.sh`) and convert extras
+(`sentencepiece`, `gguf`, `protobuf`). Local CPU embedding smoke skips only
+when llama.cpp is unavailable, with an explicit reason.

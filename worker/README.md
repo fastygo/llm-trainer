@@ -36,6 +36,7 @@ the same run. Report sends `workerId` so a stolen lease cannot be finished by th
 
 ```sh
 pip install -r worker/requirements-train.txt
+# includes sentencepiece, gguf, protobuf for convert_hf_to_gguf.py
 export LLAMA_CPP_DIR=/path/to/llama.cpp   # convert + llama-quantize Q8_0
 PYTHONPATH=worker python3 -m llm_trainer_worker --once
 ```

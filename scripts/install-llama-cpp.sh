@@ -25,8 +25,18 @@ for cand in "$dest/llama-quantize" "$dest/build/bin/llama-quantize" "$dest/bin/l
   fi
 done
 
+install_convert_py() {
+  conv_req="$dest/requirements/requirements-convert_hf_to_gguf.txt"
+  if [[ -f "$conv_req" ]]; then
+    pip install -r "$conv_req"
+  else
+    pip install "sentencepiece>=0.2" "gguf>=0.10" "protobuf>=4"
+  fi
+}
+
 if [[ -n "$convert" && -n "$quantize" ]]; then
   echo "llama.cpp already at $dest"
+  install_convert_py
   echo "LLAMA_CPP_DIR=$dest"
   exit 0
 fi
@@ -49,4 +59,6 @@ if [[ $build_rc -ne 0 ]]; then
   echo "llama.cpp is unavailable (build failed). CPU smoke may skip Q8_0 with this explicit reason." >&2
   exit 1
 fi
+
+install_convert_py
 echo "LLAMA_CPP_DIR=$dest"

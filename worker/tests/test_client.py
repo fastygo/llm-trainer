@@ -303,6 +303,11 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(rec["labels"][:3], [MASK_ID, MASK_ID, MASK_ID])
         self.assertTrue(all(x != MASK_ID for x in rec["labels"][3:]))
         self.assertEqual(rec["labels"][-1], 0)
+        long_prompt = "x" * 200
+        long_comp = "y" * 200
+        capped = tokenize_prompt_completion(Tok(), long_prompt, long_comp, max_seq=64)
+        self.assertLessEqual(len(capped["input_ids"]), 64)
+        self.assertEqual(len(capped["input_ids"]), len(capped["labels"]))
 
     def test_huggingface_dir_for_gguf_unwraps_sentence_transformer(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

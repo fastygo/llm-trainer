@@ -45,7 +45,10 @@ SFT assistant-only loss does **not** depend on TRL `completion_only_loss`
 prompt `labels = -100`.
 
 CI installs llama.cpp (`scripts/install-llama-cpp.sh`) so GGUF Q8_0 conversion
-and embedding encode run. Locally, without `llama-quantize` the worker keeps
+and embedding encode run. Convert also needs Python extras (`sentencepiece`,
+`gguf`, `protobuf`) listed in `worker/requirements-train.txt` and installed
+from `llama.cpp/requirements/requirements-convert_hf_to_gguf.txt` when that
+file is present. Locally, without `llama-quantize` the worker keeps
 the merged checkpoint and does **not** label F16 or a marker as Q8_0. The
 embedding CPU cycle skips **only** when llama.cpp is unavailable, with an
 explicit reason:

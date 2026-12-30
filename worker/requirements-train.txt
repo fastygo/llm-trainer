@@ -4,6 +4,8 @@
 #
 # llama.cpp is not a pip package: set LLAMA_CPP_DIR to a checkout that
 # contains convert_hf_to_gguf.py and llama-quantize for GGUF Q8_0.
+# convert_hf_to_gguf.py also needs sentencepiece, gguf, and protobuf
+# (see llama.cpp/requirements/requirements-convert_hf_to_gguf.txt).
 
 --extra-index-url https://download.pytorch.org/whl/cpu
 torch==2.5.1
@@ -14,3 +16,6 @@ peft==0.14.0
 # 0.13 has no SFTConfig.completion_only_loss; worker masks prompt labels=-100.
 trl==0.13.0
 sentence-transformers==3.3.1
+sentencepiece==0.2.0
+gguf==0.10.0
+protobuf==5.29.3
