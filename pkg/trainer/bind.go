@@ -43,7 +43,12 @@ func (m *Module) Bind(model entity.Model) (ports.ModuleBinding, error) {
 			domain.FieldIndex(ColRuns, "datasetId"),
 			domain.FieldIndex(ColEvalCases, "suiteId"),
 			domain.FieldIndex(ColScores, "experimentId"),
+			domain.FieldIndex(ColScores, "caseId"),
+			domain.FieldIndex(ColEvalSuites, "status"),
+			domain.FieldIndex(ColModels, "promoted"),
+			domain.FieldIndex(ColModels, "channel"),
 			domain.FieldIndex(ColModels, "runId"),
+			domain.FieldIndex(ColExperiments, "modelId"),
 		},
 	}, nil
 }

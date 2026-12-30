@@ -6,20 +6,21 @@ import (
 
 // Recipe is the training hyperparameter blob stored on a run.
 type Recipe struct {
-	Preset       string  `json:"preset"`
-	BaseModel    string  `json:"baseModel"`
-	Method       string  `json:"method"`
-	LoRAR        int     `json:"loraR"`
-	LoRAAlpha    int     `json:"loraAlpha"`
-	Epochs       int     `json:"epochs"`
-	MaxSteps     int     `json:"maxSteps"`
-	BatchSize    int     `json:"batchSize"`
-	LearningRate float64 `json:"learningRate"`
-	MaxSeqLen    int     `json:"maxSeqLen"`
-	Precision    string  `json:"precision"`
-	Device       string  `json:"device"`
-	Stub         bool    `json:"stub"`
-	FromRunID    string  `json:"fromRunId,omitempty"`
+	Preset           string  `json:"preset"`
+	BaseModel        string  `json:"baseModel"`
+	Method           string  `json:"method"`
+	LoRAR            int     `json:"loraR"`
+	LoRAAlpha        int     `json:"loraAlpha"`
+	Epochs           int     `json:"epochs"`
+	MaxSteps         int     `json:"maxSteps"`
+	BatchSize        int     `json:"batchSize"`
+	LearningRate     float64 `json:"learningRate"`
+	MaxSeqLen        int     `json:"maxSeqLen"`
+	Precision        string  `json:"precision"`
+	Device           string  `json:"device"`
+	Stub             bool    `json:"stub"`
+	FromRunID        string  `json:"fromRunId,omitempty"`
+	PromoteThreshold float64 `json:"promoteThreshold,omitempty"`
 }
 
 // Estimate is a planning figure, not a quote.
@@ -130,6 +131,9 @@ func defaultRecipe(in Recipe) Recipe {
 		}
 		if in.LearningRate > 0 {
 			s.LearningRate = in.LearningRate
+		}
+		if in.PromoteThreshold > 0 {
+			s.PromoteThreshold = in.PromoteThreshold
 		}
 		return s
 	}

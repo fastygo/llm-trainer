@@ -71,22 +71,18 @@ func TestArenaPassAndFailPromote(t *testing.T) {
 		t.Fatal("promote after a failing arena must be rejected")
 	}
 
-	pass, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.eval.arena", mustJSON(t, map[string]any{
+	generated, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.eval.arena", mustJSON(t, map[string]any{
 		"suiteId": suite.ID, "modelId": modelID,
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !pass.(map[string]any)["passed"].(bool) {
-		t.Fatalf("expected-as-output stub scores should pass: %+v", pass)
+	if generated.(map[string]any)["passed"].(bool) {
+		t.Fatal("stub arena without human holdout must not pass")
 	}
-	promoted, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.models.promote", mustJSON(t, map[string]any{
+	if _, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.models.promote", mustJSON(t, map[string]any{
 		"modelId": modelID,
-	}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if promoted.(map[string]any)["record"].(domain.Record).Data["promoted"] != true {
-		t.Fatal("want promoted")
+	})); err == nil {
+		t.Fatal("stub judge must not promote")
 	}
 }

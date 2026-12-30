@@ -17,7 +17,12 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from llm_trainer_worker.client import TrainerClient  # noqa: E402
-from llm_trainer_worker.export import GGUF_MAGIC, write_stub_gguf  # noqa: E402
+from llm_trainer_worker.export import (  # noqa: E402
+    GGUF_MAGIC,
+    convert_to_gguf_q8_0,
+    find_llama_quantize,
+    write_stub_gguf,
+)
 from llm_trainer_worker.recipes import SMOKE_RECIPE, is_stub, recipe_from_run  # noqa: E402
 from llm_trainer_worker.train import (  # noqa: E402
     dump_items_jsonl,
@@ -228,6 +233,24 @@ class WorkerTests(unittest.TestCase):
         finally:
             httpd.shutdown()
             httpd.server_close()
+
+    def test_export_fails_closed_without_llama(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            merged = root / "merged"
+            merged.mkdir()
+            (merged / "config.json").write_text("{}", encoding="utf-8")
+            missing = root / "llama.cpp"
+            missing.mkdir()
+            (missing / "convert_hf_to_gguf.py").write_text("# placeholder\n", encoding="utf-8")
+            with self.assertRaises(RuntimeError) as ctx:
+                convert_to_gguf_q8_0(merged, root / "out.gguf", llama_cpp_dir=str(missing))
+            self.assertIn("llama-quantize", str(ctx.exception).lower())
+            self.assertIsNone(find_llama_quantize(str(missing)))
+            build_bin = missing / "build" / "bin"
+            build_bin.mkdir(parents=True)
+            (build_bin / "llama-quantize").write_text("", encoding="utf-8")
+            self.assertEqual(find_llama_quantize(str(missing)), build_bin / "llama-quantize")
 
     def test_client_claim_and_report(self) -> None:
         FakeAPI.store = {

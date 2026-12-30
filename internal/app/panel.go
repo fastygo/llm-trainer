@@ -13,15 +13,20 @@ import (
 )
 
 var trainerPanelActions = map[string]string{
-	"import-jsonl": "trainer.import_jsonl",
-	"runs-create":  "trainer.runs.create",
-	"runs-approve": "trainer.runs.approve",
-	"runs-reject":  "trainer.runs.reject",
-	"runs-cancel":  "trainer.runs.cancel",
-	"eval-arena":   "trainer.eval.arena",
-	"preview":      "trainer.preview",
-	"promote":      "trainer.models.promote",
-	"bundle":       "trainer.bundles.create",
+	"import-jsonl":        "trainer.import_jsonl",
+	"runs-create":         "trainer.runs.create",
+	"runs-approve":        "trainer.runs.approve",
+	"runs-reject":         "trainer.runs.reject",
+	"runs-cancel":         "trainer.runs.cancel",
+	"eval-arena":          "trainer.eval.arena",
+	"eval-human-score":    "trainer.eval.human_score",
+	"eval-reviewer-queue": "trainer.eval.reviewer_queue",
+	"eval-pairwise":       "trainer.eval.pairwise",
+	"eval-rag-compare":    "trainer.eval.rag_compare",
+	"preview":             "trainer.preview",
+	"promote":             "trainer.models.promote",
+	"rollback":            "trainer.models.rollback",
+	"bundle":              "trainer.bundles.create",
 }
 
 func registerPanelRoutes(rt *Runtime) {

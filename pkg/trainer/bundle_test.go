@@ -79,6 +79,23 @@ func TestBundlePacksZip(t *testing.T) {
 	}
 }
 
+func TestBundleFailsWhenWeightsMissing(t *testing.T) {
+	svc, _, admin := setup(t)
+	ctx := context.Background()
+	if _, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.import_jsonl", mustJSON(t, map[string]any{
+		"datasetId": "ds1", "createDataset": true, "jsonl": fourTypes,
+	})); err != nil {
+		t.Fatal(err)
+	}
+	modelID := succeedStubModel(t, svc, admin, "ds1", "no-weights")
+	_, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.bundles.create", mustJSON(t, map[string]any{
+		"name": "incomplete", "modelId": modelID,
+	}))
+	if err == nil {
+		t.Fatal("bundle without weights on disk must fail")
+	}
+}
+
 func asStringTest(v any) string {
 	if v == nil {
 		return ""

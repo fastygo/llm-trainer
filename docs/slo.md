@@ -36,7 +36,7 @@ create rather than training on dummy rows.
 | `queued` → `running` on `trainer.runs.claim` | Exclusive lease; at most one worker holds a run |
 | Lease TTL | 5 minutes; an expired running lease may be stolen |
 | `running` → `succeeded` / `failed` on `trainer.runs.report` | Same request; requires matching worker id or lease token |
-| Promote | Blocked until `eval.arena` passes the threshold (default 0.7) on holdout + unseen |
+| Promote | Blocked until `eval.arena` passes the threshold (default 0.7) on human holdout + unseen; stub judge and reference answers never pass |
 
 Create never skips `pending_approval`. A $0 CPU smoke run still needs explicit approve.
 `trainer.runs.approve`, `trainer.runs.reject`, and `trainer.models.promote` require the
@@ -55,5 +55,5 @@ The worker is a separate process and must survive API restarts by retrying claim
 ## What we do not promise
 
 - GPU-hour quotes (estimates are planning figures).
-- llama.cpp availability in CI (cpu-smoke still trains and writes a GGUF marker without LLAMA_CPP_DIR).
+- llama.cpp availability in CI (cpu-smoke trains LoRA and writes a merged checkpoint; GGUF Q8_0 export fails closed without llama-quantize).
 - Multi-region replication.

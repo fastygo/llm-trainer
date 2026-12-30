@@ -37,6 +37,11 @@ func setup(t *testing.T) (*service.CoreService, *trainer.Module, domain.Principa
 	}
 	svc.RequireMounts()
 	mod.SetBundleRoot(t.TempDir())
+	if _, err := svc.CreateRecord(ctx, admin, testServerDataset, trainer.ColEvalSuites, "default-eval", map[string]any{
+		"name": "default-eval", "status": "active",
+	}); err != nil {
+		t.Fatal(err)
+	}
 	return svc, mod, admin
 }
 
@@ -82,6 +87,48 @@ func claimWithLease(t *testing.T, svc *service.CoreService, admin domain.Princip
 		t.Fatal("claim must return leaseToken")
 	}
 	return rec, token
+}
+
+func succeedStubModel(t *testing.T, svc *service.CoreService, admin domain.Principal, datasetID, name string) string {
+	t.Helper()
+	ctx := context.Background()
+	created, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.create", mustJSON(t, map[string]any{
+		"name": name, "type": "sft", "datasetId": datasetID, "recipe": map[string]any{"preset": "smoke", "stub": true},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	runID := created.(map[string]any)["record"].(domain.Record).ID
+	if _, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.approve", mustJSON(t, map[string]any{"runId": runID})); err != nil {
+		t.Fatal(err)
+	}
+	worker := "w-" + name
+	rec, token := claimWithLease(t, svc, admin, worker)
+	reported, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.report", mustJSON(t, map[string]any{
+		"runId": rec.ID, "status": "succeeded", "workerId": worker, "leaseToken": token,
+		"artifactPath": "artifacts/" + name + ".gguf", "adapterPath": "artifacts/" + name + "-adapter",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := reported.(map[string]any)["record"].(domain.Record).Data["outputModelId"].(string)
+	if id == "" {
+		t.Fatal("missing outputModelId")
+	}
+	return id
+}
+
+func asIntTest(v any) int {
+	switch n := v.(type) {
+	case int:
+		return n
+	case int64:
+		return int(n)
+	case float64:
+		return int(n)
+	default:
+		return 0
+	}
 }
 
 func mustJSON(t *testing.T, v any) json.RawMessage {

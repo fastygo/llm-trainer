@@ -103,7 +103,7 @@ func (m *Module) handleBundleCreate(ctx context.Context, req ports.ActionRequest
 		return nil, err
 	}
 	if packErr != nil {
-		return map[string]any{"record": out, "error": packErr.Error()}, nil
+		return map[string]any{"record": out, "error": packErr.Error()}, fmt.Errorf("%w: %s", domain.ErrValidation, packErr.Error())
 	}
 	return map[string]any{"record": out, "manifest": manifest}, nil
 }
@@ -146,21 +146,16 @@ func (m *Module) packBundle(ctx context.Context, req ports.ActionRequest, spec B
 	}
 
 	artifact := asString(spec.Model.Data["artifactPath"])
-	ggufNote := "no weights on disk; MANIFEST records the registered path"
-	if artifact != "" {
-		if raw, err := os.ReadFile(artifact); err == nil {
-			if err := put("weights/"+filepath.Base(artifact), raw); err != nil {
-				_ = zw.Close()
-				return nil, err
-			}
-			ggufNote = "copied registered artifact"
-			if len(raw) >= 4 && string(raw[:4]) == "GGUF" {
-				ggufNote = "copied GGUF (Q8_0 when llama.cpp converted it; otherwise a marker)"
-			}
-		} else {
-			ggufNote = "artifact missing on disk: " + artifact
-		}
+	if artifact == "" {
+		_ = zw.Close()
+		return nil, fmt.Errorf("bundle is incomplete: model has no artifactPath")
 	}
+	weightFiles, ggufNote, err := streamWeights(zw, artifact)
+	if err != nil {
+		_ = zw.Close()
+		return nil, err
+	}
+	files = append(files, weightFiles...)
 
 	recipeJSON, _ := json.MarshalIndent(spec.Recipe, "", "  ")
 	if err := put("recipe.json", recipeJSON); err != nil {
@@ -174,16 +169,13 @@ func (m *Module) packBundle(ctx context.Context, req ports.ActionRequest, spec B
 	}
 
 	for _, dsID := range spec.DatasetIDs {
-		page, err := m.svc.QueryRecords(ctx, req.Principal, req.DatasetID, ColDatasetItems, domain.Query{
-			Filter: map[string]string{"datasetId": dsID},
-			Limit:  500,
-		})
+		items, err := m.queryAll(ctx, req.Principal, req.DatasetID, ColDatasetItems, map[string]string{"datasetId": dsID})
 		if err != nil {
 			_ = zw.Close()
 			return nil, err
 		}
 		var b strings.Builder
-		for _, rec := range page.Records {
+		for _, rec := range items {
 			payload := rec.Data["payload"]
 			if payload == nil {
 				payload = rec.Data
@@ -206,16 +198,13 @@ func (m *Module) packBundle(ctx context.Context, req ports.ActionRequest, spec B
 				return nil, err
 			}
 		}
-		page, err := m.svc.QueryRecords(ctx, req.Principal, req.DatasetID, ColEvalCases, domain.Query{
-			Filter: map[string]string{"suiteId": spec.EvalSuiteID},
-			Limit:  500,
-		})
+		evalCases, err := m.queryAll(ctx, req.Principal, req.DatasetID, ColEvalCases, map[string]string{"suiteId": spec.EvalSuiteID})
 		if err != nil {
 			_ = zw.Close()
 			return nil, err
 		}
 		var b strings.Builder
-		for _, rec := range page.Records {
+		for _, rec := range evalCases {
 			line, _ := json.Marshal(map[string]any{"id": rec.ID, "data": rec.Data})
 			b.Write(line)
 			b.WriteByte('\n')
@@ -255,13 +244,73 @@ func (m *Module) packBundle(ctx context.Context, req ports.ActionRequest, spec B
 	return manifest, nil
 }
 
+func streamWeights(zw *zip.Writer, artifact string) ([]string, string, error) {
+	info, err := os.Stat(artifact)
+	if err != nil {
+		return nil, "", fmt.Errorf("bundle is incomplete: weights missing on disk: %w", err)
+	}
+	var files []string
+	if info.IsDir() {
+		err := filepath.Walk(artifact, func(path string, fi os.FileInfo, err error) error {
+			if err != nil {
+				return err
+			}
+			if fi.IsDir() {
+				return nil
+			}
+			rel, err := filepath.Rel(artifact, path)
+			if err != nil {
+				return err
+			}
+			src, err := os.Open(path)
+			if err != nil {
+				return err
+			}
+			defer src.Close()
+			name := filepath.ToSlash(filepath.Join("weights", rel))
+			w, err := zw.Create(name)
+			if err != nil {
+				return err
+			}
+			if _, err := io.Copy(w, src); err != nil {
+				return err
+			}
+			files = append(files, name)
+			return nil
+		})
+		if err != nil {
+			return nil, "", err
+		}
+		if len(files) == 0 {
+			return nil, "", fmt.Errorf("bundle is incomplete: checkpoint directory is empty")
+		}
+		return files, "streamed checkpoint directory", nil
+	}
+	src, err := os.Open(artifact)
+	if err != nil {
+		return nil, "", fmt.Errorf("bundle is incomplete: weights missing on disk: %w", err)
+	}
+	defer src.Close()
+	name := "weights/" + filepath.Base(artifact)
+	w, err := zw.Create(name)
+	if err != nil {
+		return nil, "", err
+	}
+	if _, err := io.Copy(w, src); err != nil {
+		return nil, "", err
+	}
+	return []string{name}, "streamed registered artifact", nil
+}
+
 func defaultHarness() map[string]any {
 	return map[string]any{
 		"kind":     "agent-harness",
 		"protocol": "mcp",
 		"endpoint": "/mcp",
 		"rest":     "/api/v1",
-		"tools":    []string{"trainer.runs.create", "trainer.runs.approve", "trainer.eval.arena", "trainer.models.promote", "trainer.bundles.create"},
+		"prompt":   "Use the model's chat template. Inject retrieved RAG context as a system turn labelled Context.",
+		"rag":      map[string]any{"required": true, "field": "context", "injection": "system"},
+		"tools":    []string{"trainer.runs.create", "trainer.preview", "trainer.runs.approve", "trainer.eval.arena", "trainer.eval.human_score", "trainer.models.promote", "trainer.bundles.create"},
 		"note":     "Call REST or MCP; do not write the store from the harness.",
 	}
 }

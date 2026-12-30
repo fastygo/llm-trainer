@@ -53,6 +53,8 @@ only after `trainer.runs.approve`. The worker claims `queued` runs under an excl
 Never auto-queue GPU work from create, import, or a UI shortcut. Approve, reject, and promote
 are owner-only; an MCP agent may create a run and read a preview but cannot approve that run.
 See `docs/adr/ADR-0004-owner-only-approval.md` and `docs/adr/ADR-0005-auth-model.md`.
+A run requires an active eval suite. Stub judges, stub artifacts, and scoring of
+reference answers never allow promote (`docs/adr/ADR-0006-eval-gates.md`).
 
 Import accepts only records with consent purpose `llm_training`, anonymization status other than
 `none`, and review `approved`. A run binds to an immutable dataset version

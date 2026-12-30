@@ -19,6 +19,7 @@ var (
 type Module struct {
 	svc        *service.CoreService
 	judge      judge.Judge
+	generator  Generator
 	now        func() time.Time
 	leaseTTL   time.Duration
 	bundleRoot string
@@ -29,7 +30,21 @@ func NewModule(svc *service.CoreService, j judge.Judge) *Module {
 	if j == nil {
 		j = judge.Stub{}
 	}
-	return &Module{svc: svc, judge: j, leaseTTL: DefaultLeaseTTL}
+	return &Module{svc: svc, judge: j, generator: UniqueStubGenerator{}, leaseTTL: DefaultLeaseTTL}
+}
+
+// SetGenerator overrides how the arena produces model answers (tests).
+func (m *Module) SetGenerator(g Generator) {
+	if g != nil {
+		m.generator = g
+	}
+}
+
+// SetJudge overrides the eval judge (tests).
+func (m *Module) SetJudge(j judge.Judge) {
+	if j != nil {
+		m.judge = j
+	}
 }
 
 // SetClock overrides time.Now (tests).
@@ -56,41 +71,51 @@ func (m *Module) Name() string { return "trainer" }
 
 func (m *Module) Actions() map[string]ports.ActionHandler {
 	return map[string]ports.ActionHandler{
-		"import_jsonl":     m.handleImportJSONL,
-		"datasets.publish": m.handleDatasetsPublish,
-		"runs.create":      m.handleRunCreate,
-		"runs.approve":     m.handleRunApprove,
-		"runs.reject":      m.handleRunReject,
-		"runs.cancel":      m.handleRunCancel,
-		"runs.claim":       m.handleRunClaim,
-		"runs.report":      m.handleRunReport,
-		"models.promote":   m.handleModelPromote,
-		"exports.create":   m.handleExportCreate,
-		"bundles.create":   m.handleBundleCreate,
-		"eval.score":       m.handleEvalScore,
-		"eval.arena":       m.handleEvalArena,
-		"preview":          m.handlePreview,
-		"runs.next_queued": m.handleNextQueued,
+		"import_jsonl":        m.handleImportJSONL,
+		"datasets.publish":    m.handleDatasetsPublish,
+		"runs.create":         m.handleRunCreate,
+		"runs.approve":        m.handleRunApprove,
+		"runs.reject":         m.handleRunReject,
+		"runs.cancel":         m.handleRunCancel,
+		"runs.claim":          m.handleRunClaim,
+		"runs.report":         m.handleRunReport,
+		"models.promote":      m.handleModelPromote,
+		"exports.create":      m.handleExportCreate,
+		"bundles.create":      m.handleBundleCreate,
+		"eval.score":          m.handleEvalScore,
+		"eval.human_score":    m.handleEvalHumanScore,
+		"eval.arena":          m.handleEvalArena,
+		"eval.reviewer_queue": m.handleEvalReviewerQueue,
+		"eval.pairwise":       m.handleEvalPairwise,
+		"eval.rag_compare":    m.handleEvalRAGCompare,
+		"models.rollback":     m.handleModelRollback,
+		"preview":             m.handlePreview,
+		"runs.next_queued":    m.handleNextQueued,
 	}
 }
 
 func (m *Module) ActionCapabilities() map[string]domain.Capability {
 	return map[string]domain.Capability{
-		"import_jsonl":     domain.CapRecordsWrite,
-		"datasets.publish": domain.CapRecordsWrite,
-		"runs.create":      domain.CapRecordsWrite,
-		"runs.approve":     CapApprove,
-		"runs.reject":      CapApprove,
-		"runs.cancel":      domain.CapRecordsWrite,
-		"runs.claim":       domain.CapRecordsWrite,
-		"runs.report":      domain.CapRecordsWrite,
-		"models.promote":   CapApprove,
-		"exports.create":   domain.CapRecordsWrite,
-		"bundles.create":   domain.CapRecordsWrite,
-		"eval.score":       domain.CapRecordsWrite,
-		"eval.arena":       domain.CapRecordsWrite,
-		"preview":          domain.CapRecordsRead,
-		"runs.next_queued": domain.CapRecordsRead,
+		"import_jsonl":        domain.CapRecordsWrite,
+		"datasets.publish":    domain.CapRecordsWrite,
+		"runs.create":         domain.CapRecordsWrite,
+		"runs.approve":        CapApprove,
+		"runs.reject":         CapApprove,
+		"runs.cancel":         domain.CapRecordsWrite,
+		"runs.claim":          domain.CapRecordsWrite,
+		"runs.report":         domain.CapRecordsWrite,
+		"models.promote":      CapApprove,
+		"exports.create":      domain.CapRecordsWrite,
+		"bundles.create":      domain.CapRecordsWrite,
+		"eval.score":          domain.CapRecordsWrite,
+		"eval.human_score":    CapApprove,
+		"eval.arena":          domain.CapRecordsWrite,
+		"eval.reviewer_queue": domain.CapRecordsRead,
+		"eval.pairwise":       CapApprove,
+		"eval.rag_compare":    domain.CapRecordsWrite,
+		"models.rollback":     CapApprove,
+		"preview":             domain.CapRecordsRead,
+		"runs.next_queued":    domain.CapRecordsRead,
 	}
 }
 
@@ -109,7 +134,12 @@ func (m *Module) MCPTools() []ports.MCPToolSpec {
 		{Name: "trainer.exports.create", Description: "Register a GGUF Q8_0 export for a model", RequiredCap: domain.CapRecordsWrite, Action: "trainer.exports.create"},
 		{Name: "trainer.bundles.create", Description: "Create a bundle of weights, datasets, eval suite, recipe and harness", RequiredCap: domain.CapRecordsWrite, Action: "trainer.bundles.create"},
 		{Name: "trainer.eval.score", Description: "Score an eval case with the configured judge (stub or GigaChat)", RequiredCap: domain.CapRecordsWrite, Action: "trainer.eval.score"},
-		{Name: "trainer.eval.arena", Description: "Score holdout_eval and unseen cases; record whether the mean passes the promote threshold", RequiredCap: domain.CapRecordsWrite, Action: "trainer.eval.arena"},
+		{Name: "trainer.eval.human_score", Description: "Owner-only: record a human label on a holdout case", RequiredCap: CapApprove, Action: "trainer.eval.human_score"},
+		{Name: "trainer.eval.arena", Description: "Generate answers per model version and score a case x version matrix", RequiredCap: domain.CapRecordsWrite, Action: "trainer.eval.arena"},
+		{Name: "trainer.eval.reviewer_queue", Description: "List holdout cases that still need a human label", RequiredCap: domain.CapRecordsRead, Action: "trainer.eval.reviewer_queue"},
+		{Name: "trainer.eval.pairwise", Description: "Owner-only: blind A/B preference between two model versions", RequiredCap: CapApprove, Action: "trainer.eval.pairwise"},
+		{Name: "trainer.eval.rag_compare", Description: "Generate and score the same case with and without RAG context", RequiredCap: domain.CapRecordsWrite, Action: "trainer.eval.rag_compare"},
+		{Name: "trainer.models.rollback", Description: "Owner-only: restore a previously passing model as the promoted channel head", RequiredCap: CapApprove, Action: "trainer.models.rollback"},
 		{Name: "trainer.preview", Description: "List pending_approval runs with cost and time estimates for the approve-spend dialog", RequiredCap: domain.CapRecordsRead, Action: "trainer.preview"},
 	}
 }
