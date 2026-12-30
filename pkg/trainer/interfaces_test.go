@@ -15,7 +15,7 @@ import (
 func TestCLIActionNamesMatchMCP(t *testing.T) {
 	names := trainer.CLIActionNames()
 	want := []string{
-		"trainer.preview", "trainer.langfuse.import", "trainer.gpu.start",
+		"trainer.validate", "trainer.preview", "trainer.langfuse.import", "trainer.gpu.start",
 		"trainer.eval.score_config", "trainer.eval.compare", "trainer.eval.reviewer_queue",
 	}
 	set := map[string]bool{}

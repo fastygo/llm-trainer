@@ -86,6 +86,7 @@ func CLIActionNames() []string {
 
 func (m *Module) Actions() map[string]ports.ActionHandler {
 	return map[string]ports.ActionHandler{
+		"validate":            m.handleValidate,
 		"import_jsonl":        m.handleImportJSONL,
 		"datasets.publish":    m.handleDatasetsPublish,
 		"runs.create":         m.handleRunCreate,
@@ -117,6 +118,7 @@ func (m *Module) Actions() map[string]ports.ActionHandler {
 
 func (m *Module) ActionCapabilities() map[string]domain.Capability {
 	return map[string]domain.Capability{
+		"validate":            domain.CapRecordsRead,
 		"import_jsonl":        domain.CapRecordsWrite,
 		"datasets.publish":    domain.CapRecordsWrite,
 		"runs.create":         domain.CapRecordsWrite,
@@ -148,6 +150,7 @@ func (m *Module) ActionCapabilities() map[string]domain.Capability {
 
 func (m *Module) MCPTools() []ports.MCPToolSpec {
 	return []ports.MCPToolSpec{
+		{Name: "trainer.validate", Description: "Validate llm-trainer/v1 JSONL without importing (contract, schema, provenance)", RequiredCap: domain.CapRecordsRead, Action: "trainer.validate"},
 		{Name: "trainer.import_jsonl", Description: "Import JSONL records into a training dataset with provenance validation", RequiredCap: domain.CapRecordsWrite, Action: "trainer.import_jsonl"},
 		{Name: "trainer.datasets.publish", Description: "Freeze an immutable dataset version with a SHA-256 manifest", RequiredCap: domain.CapRecordsWrite, Action: "trainer.datasets.publish"},
 		{Name: "trainer.runs.create", Description: "Create a training run in pending_approval with a cost and time estimate", RequiredCap: domain.CapRecordsWrite, Action: "trainer.runs.create"},
