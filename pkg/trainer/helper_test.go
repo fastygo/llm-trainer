@@ -3,6 +3,8 @@ package trainer_test
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/fastygo/llm-trainer/pkg/schema"
@@ -120,9 +122,19 @@ func succeedStubModel(t *testing.T, svc *service.CoreService, admin domain.Princ
 
 func succeedEmbeddingStub(t *testing.T, svc *service.CoreService, admin domain.Principal, datasetID, name string) string {
 	t.Helper()
+	id, _ := succeedEmbeddingModel(t, svc, admin, datasetID, name, true, nil)
+	return id
+}
+
+func succeedEmbeddingModel(t *testing.T, svc *service.CoreService, admin domain.Principal, datasetID, name string, stub bool, extra map[string]any) (string, string) {
+	t.Helper()
 	ctx := context.Background()
+	recipe := map[string]any{"preset": "smoke", "method": "mnrl", "stub": stub, "baseModel": "base-open-embed"}
+	for k, v := range extra {
+		recipe[k] = v
+	}
 	created, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.create", mustJSON(t, map[string]any{
-		"name": name, "type": "embedding", "datasetId": datasetID, "recipe": map[string]any{"preset": "smoke", "stub": true},
+		"name": name, "type": "embedding", "datasetId": datasetID, "recipe": recipe,
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -133,9 +145,17 @@ func succeedEmbeddingStub(t *testing.T, svc *service.CoreService, admin domain.P
 	}
 	worker := "w-" + name
 	rec, token := claimWithLease(t, svc, admin, worker)
+	adapter := filepath.Join(t.TempDir(), name+"-adapter")
+	if err := os.MkdirAll(adapter, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	art := filepath.Join(adapter, "model.onnx")
+	if err := os.WriteFile(art, []byte("ONNXstub"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	reported, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.runs.report", mustJSON(t, map[string]any{
 		"runId": rec.ID, "status": "succeeded", "workerId": worker, "leaseToken": token,
-		"artifactPath": "artifacts/" + name, "adapterPath": "artifacts/" + name + "-adapter", "quant": "bf16",
+		"artifactPath": art, "adapterPath": adapter, "quant": "bf16",
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -144,7 +164,7 @@ func succeedEmbeddingStub(t *testing.T, svc *service.CoreService, admin domain.P
 	if id == "" {
 		t.Fatal("missing outputModelId")
 	}
-	return id
+	return id, adapter
 }
 
 func asIntTest(v any) int {

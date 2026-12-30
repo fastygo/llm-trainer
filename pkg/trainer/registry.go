@@ -49,7 +49,7 @@ func ActionCatalog() []ActionDef {
 		{Key: "eval.score", Description: "Score an eval case with the configured judge (stub or GigaChat)", Cap: domain.CapRecordsWrite},
 		{Key: "eval.human_score", Description: "Owner-only: record a human label on a holdout case", Cap: CapApprove, OwnerOnly: true},
 		{Key: "eval.arena", Description: "Generate answers per model version and score a case x version matrix", Cap: domain.CapRecordsWrite},
-		{Key: "eval.retrieval", Description: "In-memory cosine retrieval eval (recall@k, MRR@10, nDCG@10) vs the base embedding model", Cap: domain.CapRecordsWrite},
+		{Key: "eval.retrieval", Description: "Trainer-encoded in-memory cosine retrieval eval (recall@k, MRR@10, nDCG@10) vs the base embedding; caller vectors are diagnostic-only", Cap: domain.CapRecordsWrite},
 		{Key: "eval.reviewer_queue", Description: "List holdout cases that still need a human label", Cap: domain.CapRecordsRead},
 		{Key: "eval.pairwise", Description: "Owner-only: blind A/B preference between two model versions", Cap: CapApprove, OwnerOnly: true},
 		{Key: "eval.rag_compare", Description: "Generate and score the same case with and without RAG context", Cap: domain.CapRecordsWrite},

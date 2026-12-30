@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/fastygo/llm-trainer/pkg/embedder"
 	"github.com/fastygo/llm-trainer/pkg/gpu"
 	"github.com/fastygo/llm-trainer/pkg/judge"
 	"github.com/fastygo/llm-trainer/pkg/langfuse"
@@ -27,6 +28,7 @@ type Module struct {
 	langfuse   *langfuse.Client
 	gpu        gpu.Provider
 	gpuFake    *gpu.Fake
+	encoder    embedder.Encoder
 }
 
 // NewModule constructs the trainer module. If j is nil, the deterministic stub judge is used.
@@ -63,6 +65,9 @@ func (m *Module) SetLeaseTTL(d time.Duration) {
 
 // SetBundleRoot is the directory where bundle zip files are written.
 func (m *Module) SetBundleRoot(dir string) { m.bundleRoot = dir }
+
+// SetEncoder sets the retrieval encoder the trainer uses for promotable eval.
+func (m *Module) SetEncoder(e embedder.Encoder) { m.encoder = e }
 
 func (m *Module) clock() time.Time {
 	if m.now != nil {

@@ -29,6 +29,14 @@ must be enough to close the loop in CI.
 5. Export to GGUF Q8_0 fails closed if `llama-quantize` is missing (looked up
    in the llama.cpp root, `build/bin`, and `bin`). Bundles fail if weights are
    missing; weights are streamed, not truncated.
+6. Retrieval eval (`trainer.eval.retrieval`) is the embedding arena. The
+   trainer encodes the held-out split with the candidate adapter and the
+   recipe base checkpoint. Caller-supplied `candidateVectors` / `baseVectors`
+   are diagnostic only (`callerVectors`, `passed=false`) and never allow
+   promote. A payload `threshold` is ignored for the gate (`callerThreshold`);
+   the delta comes from `recipe.promoteThreshold` or
+   `DefaultEmbeddingPromoteDelta`. Stub embedding runs (`recipe.stub`) set
+   `stubJudge` and cannot promote.
 
 ## Consequences
 

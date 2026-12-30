@@ -102,17 +102,23 @@ func (m *Module) handleModelRollback(ctx context.Context, req ports.ActionReques
 }
 
 func (m *Module) guardPromote(summary *ArenaSummary) error {
+	if summary != nil && summary.CallerVectors {
+		return fmt.Errorf("%w: caller-supplied vectors cannot promote; the trainer must encode the held-out split", domain.ErrValidation)
+	}
+	if summary != nil && summary.CallerThreshold {
+		return fmt.Errorf("%w: promote threshold must come from the run recipe, not the eval caller", domain.ErrValidation)
+	}
+	if summary != nil && (summary.StubJudge || summary.Judge == "stub") {
+		return fmt.Errorf("%w: stub judge cannot promote a model", domain.ErrValidation)
+	}
+	if summary != nil && summary.ReferenceLeak {
+		return fmt.Errorf("%w: promote refused: arena scored reference answers", domain.ErrValidation)
+	}
 	if summary == nil || !summary.Passed {
 		if summary != nil && summary.Kind == "retrieval" {
 			return fmt.Errorf("%w: promote requires the candidate embedding to beat the base model on MRR@10 (delta %.2f)", domain.ErrValidation, DefaultEmbeddingPromoteDelta)
 		}
 		return fmt.Errorf("%w: promote requires a passing eval.arena on holdout_eval and unseen (threshold %.2f)", domain.ErrValidation, DefaultPromoteThreshold)
-	}
-	if summary.StubJudge || summary.Judge == "stub" {
-		return fmt.Errorf("%w: stub judge cannot promote a model", domain.ErrValidation)
-	}
-	if summary.ReferenceLeak {
-		return fmt.Errorf("%w: promote refused: arena scored reference answers", domain.ErrValidation)
 	}
 	if summary.Kind == "retrieval" && !summary.BeatsBase {
 		return fmt.Errorf("%w: promote requires the candidate embedding to beat the base model", domain.ErrValidation)

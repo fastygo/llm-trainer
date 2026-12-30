@@ -92,6 +92,7 @@ def train_embedding(
     max_steps = int(recipe.get("maxSteps") or 3)
     lr = float(recipe.get("learningRate") or 2e-5)
     bs = int(recipe.get("batchSize") or 2)
+    seed = int(recipe.get("seed") or 42)
     dims = [int(x) for x in (recipe.get("matryoshkaDims") or []) if int(x) > 0]
 
     model = SentenceTransformer(base)
@@ -144,6 +145,8 @@ def train_embedding(
         report_to=[],
         fp16=False,
         bf16=False,
+        seed=seed,
+        data_seed=seed,
         **{k: v for k, v in eval_kwargs.items() if k != "save_strategy"},
     )
     trainer = SentenceTransformerTrainer(

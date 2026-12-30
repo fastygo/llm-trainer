@@ -36,7 +36,7 @@ create rather than training on dummy rows.
 | `queued` → `running` on `trainer.runs.claim` | Exclusive lease; at most one worker holds a run |
 | Lease TTL | 5 minutes; an expired running lease may be stolen |
 | `running` → `succeeded` / `failed` on `trainer.runs.report` | Same request; requires matching worker id or lease token |
-| Promote | Blocked until `eval.arena` passes the threshold (default 0.7) on human holdout + unseen; stub judge and reference answers never pass |
+| Promote | Blocked until `eval.arena` passes the threshold (default 0.7) on human holdout + unseen; stub judge, reference answers, caller-supplied retrieval vectors, and a caller-set threshold never pass. Embedding promote additionally requires a trainer-encoded retrieval eval that beats the base model (recipe `promoteThreshold` or delta 0.01). |
 
 Create never skips `pending_approval`. A $0 CPU smoke run still needs explicit approve.
 `trainer.runs.approve`, `trainer.runs.reject`, and `trainer.models.promote` require the
