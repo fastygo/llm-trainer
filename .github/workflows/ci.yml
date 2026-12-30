@@ -45,6 +45,14 @@ jobs:
         run: go test ./pkg/record -run 'TestConformance|TestContractSHA256SUMS' -count=1 -v
       - name: go build
         run: go build -o llm-trainer ./cmd/llm-trainer
+      - name: validate CLI
+        run: |
+          ./llm-trainer validate testdata/sample.jsonl
+          ./llm-trainer validate --json testdata/sample.jsonl | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["valid"] and r["accepted"]==4'
+          if ./llm-trainer validate testdata/forbidden.jsonl; then
+            echo "forbidden.jsonl must fail validation" >&2
+            exit 1
+          fi
       - name: worker unit tests
         run: python3 -m unittest discover -s worker/tests -v
       - name: install, import, approve, stub worker

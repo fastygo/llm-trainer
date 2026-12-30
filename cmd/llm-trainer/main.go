@@ -15,6 +15,7 @@ import (
 
 	"github.com/fastygo/llm-trainer/internal/app"
 	"github.com/fastygo/llm-trainer/pkg/apiclient"
+	"github.com/fastygo/llm-trainer/pkg/record"
 	"github.com/fastygo/llm-trainer/pkg/trainer"
 )
 
@@ -47,6 +48,10 @@ func main() {
 		if err := app.Install(ctx); err != nil {
 			log.Fatal(err)
 		}
+	case "validate":
+		if err := runValidate(os.Args[2:]); err != nil {
+			log.Fatal(err)
+		}
 	case "import":
 		fs := flag.NewFlagSet("import", flag.ExitOnError)
 		file := fs.String("file", "", "JSONL file")
@@ -73,6 +78,35 @@ func main() {
 		usage()
 		os.Exit(2)
 	}
+}
+
+func runValidate(args []string) error {
+	fs := flag.NewFlagSet("validate", flag.ExitOnError)
+	jsonOut := fs.Bool("json", false, "machine-readable JSON report")
+	_ = fs.Parse(args)
+	if fs.NArg() < 1 {
+		return fmt.Errorf("validate: file path is required")
+	}
+	path := fs.Arg(0)
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	rep := record.ValidateJSONL(f, path)
+	if *jsonOut {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetEscapeHTML(false)
+		if err := enc.Encode(rep); err != nil {
+			return err
+		}
+	} else {
+		fmt.Print(rep.FormatHuman())
+	}
+	if !rep.Valid {
+		os.Exit(1)
+	}
+	return nil
 }
 
 func runAction(args []string) error {
@@ -112,6 +146,7 @@ func usage() {
 Usage:
   llm-trainer serve
   llm-trainer install
+  llm-trainer validate [--json] testdata/sample.jsonl
   llm-trainer import --file testdata/sample.jsonl --dataset godudy-ds-v0
   llm-trainer actions
   llm-trainer action trainer.preview --input '{}'
