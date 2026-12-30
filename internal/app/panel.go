@@ -12,33 +12,11 @@ import (
 	"github.com/fastygo/server/pkg/domain"
 )
 
-var trainerPanelActions = map[string]string{
-	"import-jsonl":        "trainer.import_jsonl",
-	"runs-create":         "trainer.runs.create",
-	"runs-approve":        "trainer.runs.approve",
-	"runs-reject":         "trainer.runs.reject",
-	"runs-cancel":         "trainer.runs.cancel",
-	"eval-arena":          "trainer.eval.arena",
-	"eval-human-score":    "trainer.eval.human_score",
-	"eval-reviewer-queue": "trainer.eval.reviewer_queue",
-	"eval-pairwise":       "trainer.eval.pairwise",
-	"eval-rag-compare":    "trainer.eval.rag_compare",
-	"preview":             "trainer.preview",
-	"promote":             "trainer.models.promote",
-	"rollback":            "trainer.models.rollback",
-	"score-config":        "trainer.eval.score_config",
-	"eval-compare":        "trainer.eval.compare",
-	"langfuse-import":     "trainer.langfuse.import",
-	"gpu-quote":           "trainer.gpu.quote",
-	"gpu-start":           "trainer.gpu.start",
-	"bundle":              "trainer.bundles.create",
-}
-
 func registerPanelRoutes(rt *Runtime) {
 	if rt.Panel == nil {
 		return
 	}
-	for name, action := range trainerPanelActions {
+	for name, action := range trainer.PanelAliases() {
 		action := action
 		rt.Panel.HandleAPI("trainer", "POST /api/modules/trainer/{dataset}/"+name, func(w http.ResponseWriter, r *http.Request, s panel.Session) {
 			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 8<<20))
