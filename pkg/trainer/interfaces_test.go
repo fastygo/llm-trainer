@@ -17,6 +17,7 @@ func TestCLIActionNamesMatchMCP(t *testing.T) {
 	want := []string{
 		"trainer.validate", "trainer.preview", "trainer.langfuse.import", "trainer.gpu.start",
 		"trainer.eval.score_config", "trainer.eval.compare", "trainer.eval.reviewer_queue",
+		"trainer.models.bases",
 	}
 	set := map[string]bool{}
 	for _, n := range names {

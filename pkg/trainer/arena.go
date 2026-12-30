@@ -57,6 +57,9 @@ func (m *Module) handleEvalArena(ctx context.Context, req ports.ActionRequest) (
 	if strings.TrimSpace(in.SuiteID) == "" {
 		return nil, fmt.Errorf("%w: suiteId is required", domain.ErrValidation)
 	}
+	if err := gateJudgeName(in.JudgeName); err != nil {
+		return nil, err
+	}
 	if _, err := m.svc.GetRecord(ctx, req.Principal, req.DatasetID, ColEvalSuites, in.SuiteID); err != nil {
 		return nil, err
 	}
@@ -251,9 +254,10 @@ func (m *Module) handleEvalArena(ctx context.Context, req ports.ActionRequest) (
 		}
 	}
 	return map[string]any{
-		"experimentId": exp.ID,
-		"summary":      summary,
-		"passed":       passed,
+		"experimentId":   exp.ID,
+		"summary":        summary,
+		"passed":         passed,
+		"candidateBases": candidateBasesPayload(),
 	}, nil
 }
 

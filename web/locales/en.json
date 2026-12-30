@@ -13,6 +13,7 @@
   "nav.preview": "Training preview",
   "nav.ops": "Operations",
   "nav.models": "Model registry",
+  "nav.bases": "Base models",
   "nav.exports": "Export",
   "nav.bundles": "Bundle",
   "action.approveSpend": "Approve spend",

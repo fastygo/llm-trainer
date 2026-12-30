@@ -23,6 +23,10 @@ func TestAllowList(t *testing.T) {
 		"gpt-oss-120b",
 		"Qwen/Qwen3-1.7B",
 		"Qwen2.5-7B",
+		"google/gemma-4-E2B-it",
+		"google/gemma-4-12B-it",
+		"muse-glimmer",
+		"Muse-Glimmer",
 	}
 	for _, m := range ok {
 		if r := provenance.CheckTurn(turn(m, true)); !r.OK {
@@ -83,5 +87,20 @@ func TestEmptyTurnsRejected(t *testing.T) {
 func TestUnknownGeneratorRejected(t *testing.T) {
 	if r := provenance.CheckTurn(turn("some-random-lab-model", true)); r.OK {
 		t.Fatal("unknown generator must be rejected")
+	}
+}
+
+func TestGemmaAndMuseGlimmerAllowedFrontierStillBanned(t *testing.T) {
+	if r := provenance.CheckTurn(turn("google/gemma-4-E4B-it", true)); !r.OK {
+		t.Fatalf("gemma must be an allow-listed answer generator: %s", r.Reason)
+	}
+	if r := provenance.CheckTurn(turn("muse-glimmer", true)); !r.OK {
+		t.Fatalf("muse-glimmer must be allowed: %s", r.Reason)
+	}
+	if r := provenance.CheckTurn(turn("gemini-2.0-flash", true)); r.OK {
+		t.Fatal("gemini must stay banned")
+	}
+	if r := provenance.CheckTurn(turn("gpt-4o", true)); r.OK {
+		t.Fatal("gpt-4o must stay banned")
 	}
 }

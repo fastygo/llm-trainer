@@ -1,0 +1,9 @@
+{
+  "id": "base-models",
+  "title": "Base models",
+  "layout": "table-detail",
+  "mobile": "sheet",
+  "actions": ["trainer.models.bases"],
+  "fields": ["id", "hfRepo", "license", "paramsB", "trainable", "roles"],
+  "note": "Small models are train_base (≤8B). Medium models are generator, judge, and example_synth only."
+}

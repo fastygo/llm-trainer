@@ -22,7 +22,8 @@ Read [`docs/contract-v1.md`](contract-v1.md) and the schema at
 8. `review.status` is `approved`
 9. `provenance.turns` covers every answer (`messages`, `chosen`, `rejected`)
    with `training_allowed: true` and an allow-listed `model`
-10. No frontier generator: claude, gpt/openai, gemini, grok, or unknown names
+10. No frontier generator: claude, gpt/openai, gemini, grok, or unknown names.
+    Allow-listed tokens include `mistral`, `gemma`, `muse-glimmer`, `qwen`.
 
 Run `llm-trainer validate file.jsonl` (or MCP `trainer.validate`) **before**
 `trainer.import_jsonl`. Validate is offline and does not write records.

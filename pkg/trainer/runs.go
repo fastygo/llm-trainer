@@ -61,6 +61,12 @@ func (m *Module) handleRunCreate(ctx context.Context, req ports.ActionRequest) (
 	if strings.TrimSpace(base) == "" {
 		return nil, fmt.Errorf("%w: recipe.baseModel is required", domain.ErrValidation)
 	}
+	if err := gateBaseModel(recipe); err != nil {
+		return nil, err
+	}
+	if err := gateRecipeRoles(recipe); err != nil {
+		return nil, err
+	}
 	suiteID := strings.TrimSpace(in.EvalSuiteID)
 	if suiteID == "" {
 		suites, err := m.svc.QueryRecords(ctx, req.Principal, req.DatasetID, ColEvalSuites, domain.Query{

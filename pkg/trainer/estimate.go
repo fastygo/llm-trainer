@@ -1,7 +1,10 @@
 package trainer
 
 import (
+	"fmt"
 	"strings"
+
+	"github.com/fastygo/llm-trainer/pkg/basemodel"
 )
 
 // Recipe is the training hyperparameter blob stored on a run.
@@ -19,6 +22,8 @@ type Recipe struct {
 	Precision        string  `json:"precision"`
 	Device           string  `json:"device"`
 	Stub             bool    `json:"stub"`
+	Generator        string  `json:"generator,omitempty"`
+	Judge            string  `json:"judge,omitempty"`
 	FromRunID        string  `json:"fromRunId,omitempty"`
 	PromoteThreshold float64 `json:"promoteThreshold,omitempty"`
 	MatryoshkaDims   []int   `json:"matryoshkaDims,omitempty"`
@@ -30,10 +35,13 @@ type Recipe struct {
 
 // Estimate is a planning figure, not a quote.
 type Estimate struct {
-	CostUSD     float64 `json:"costUsd"`
-	Seconds     int     `json:"seconds"`
-	Note        string  `json:"note"`
-	RequiresGPU bool    `json:"requiresGpu"`
+	CostUSD      float64 `json:"costUsd"`
+	Seconds      int     `json:"seconds"`
+	Note         string  `json:"note"`
+	RequiresGPU  bool    `json:"requiresGpu"`
+	TrainVRAMGB  float64 `json:"trainVramGb,omitempty"`
+	ExportGGUFGB float64 `json:"exportGgufGb,omitempty"`
+	ExportQuant  string  `json:"exportQuant,omitempty"`
 }
 
 // SmokeRecipe is the CPU-only recipe that should finish in a few minutes
@@ -93,11 +101,68 @@ func EstimateRecipe(r Recipe, itemCount int) Estimate {
 		seconds = 60
 	}
 	hours := float64(seconds) / 3600.0
-	return Estimate{
+	est := Estimate{
 		CostUSD:     round2(hours * 1.80),
 		Seconds:     seconds,
-		Note:        "Rented GPU planning estimate, not a quote. Approve before spend.",
+		Note:        "Rented GPU planning estimate, not a quote. Approve before spend. LoRA BF16 → merge → GGUF Q8_0 (no Q4).",
 		RequiresGPU: true,
+		ExportQuant: "gguf_q8_0",
+	}
+	if e := basemodel.Lookup(r.BaseModel); e != nil {
+		if e.ExportQuant != "" {
+			est.ExportQuant = e.ExportQuant
+		}
+		if e.ParamsB > 0 && est.ExportQuant == "gguf_q8_0" {
+			est.ExportGGUFGB = e.ParamsB // Q8_0 is ~1 byte/param
+		}
+		if e.HasRole(basemodel.RoleTrainBase) && e.ParamsB > 0 {
+			est.TrainVRAMGB = round2(e.ParamsB*2.2 + 4)
+			est.Note = fmt.Sprintf(
+				"LoRA on BF16, merge, GGUF Q8_0 (~%.1f GB; no Q4). Training needs a GPU (~%.0f GB VRAM, batch 1). Planning estimate, not a quote. Approve before spend. No real GPU in CI.",
+				est.ExportGGUFGB, est.TrainVRAMGB,
+			)
+		}
+	}
+	return est
+}
+
+// Qwen31_7BRecipe is the default GoDudY SFT recipe (LoRA BF16 → merge → GGUF Q8_0).
+func Qwen31_7BRecipe() Recipe {
+	return generationLoRARecipe("Qwen/Qwen3-1.7B", 2048)
+}
+
+// Gemma4E2BRecipe is LoRA BF16 on google/gemma-4-E2B-it (5.1B with embeddings).
+func Gemma4E2BRecipe() Recipe {
+	return generationLoRARecipe("google/gemma-4-E2B-it", 2048)
+}
+
+// Gemma4E4BRecipe is LoRA BF16 on google/gemma-4-E4B-it (8B with embeddings, at the cap).
+func Gemma4E4BRecipe() Recipe {
+	return generationLoRARecipe("google/gemma-4-E4B-it", 2048)
+}
+
+// Gemma34BRecipe is LoRA BF16 on google/gemma-3-4b-it (Gemma Terms of Use).
+func Gemma34BRecipe() Recipe {
+	return generationLoRARecipe("google/gemma-3-4b-it", 2048)
+}
+
+// LFMRecipe is LoRA BF16 on LiquidAI/LFM2-1.2B (LFM License 1.0).
+func LFMRecipe() Recipe {
+	return generationLoRARecipe("LiquidAI/LFM2-1.2B", 2048)
+}
+
+func generationLoRARecipe(base string, seq int) Recipe {
+	return Recipe{
+		BaseModel:    base,
+		Method:       "lora",
+		LoRAR:        16,
+		LoRAAlpha:    32,
+		Epochs:       1,
+		BatchSize:    1,
+		LearningRate: 2e-4,
+		MaxSeqLen:    seq,
+		Precision:    "bf16",
+		Device:       "cuda",
 	}
 }
 
@@ -161,6 +226,12 @@ func defaultRecipe(in Recipe) Recipe {
 		}
 		if in.PromoteThreshold > 0 {
 			s.PromoteThreshold = in.PromoteThreshold
+		}
+		if in.Generator != "" {
+			s.Generator = in.Generator
+		}
+		if in.Judge != "" {
+			s.Judge = in.Judge
 		}
 		return s
 	}

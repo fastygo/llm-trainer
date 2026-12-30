@@ -39,4 +39,7 @@ export LLAMA_CPP_DIR=/path/to/llama.cpp   # convert + llama-quantize Q8_0
 PYTHONPATH=worker python3 -m llm_trainer_worker --once
 ```
 
-Later targets (not the smoke recipe): Qwen3-1.7B, Gemma 3 4B, Liquid LFM.
+Later train_base targets (not the smoke recipe, no GPU in CI): Qwen3-1.7B,
+Gemma 4 E2B/E4B, Gemma 3 4B, Liquid LFM. Medium models (Mistral Nemo 12B,
+Gemma 4 12B / 26B-A4B / 31B, Mistral Large 3) are generator/judge/example_synth
+only — see `docs/base-models.md`.
