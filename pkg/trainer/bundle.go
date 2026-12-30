@@ -162,6 +162,16 @@ func (m *Module) packBundle(ctx context.Context, req ports.ActionRequest, spec B
 		_ = zw.Close()
 		return nil, err
 	}
+	var run domain.Record
+	if runID := asString(spec.Model.Data["runId"]); runID != "" {
+		run, _ = m.svc.GetRecord(ctx, req.Principal, req.DatasetID, ColRuns, runID)
+	}
+	idx := IndexingRecipeFromRun(spec.Model, run)
+	idxJSON, _ := json.MarshalIndent(idx, "", "  ")
+	if err := put("indexing_recipe.json", idxJSON); err != nil {
+		_ = zw.Close()
+		return nil, err
+	}
 	harnessJSON, _ := json.MarshalIndent(spec.Harness, "", "  ")
 	if err := put("harness.json", harnessJSON); err != nil {
 		_ = zw.Close()

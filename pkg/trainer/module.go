@@ -8,6 +8,7 @@ import (
 	"github.com/fastygo/llm-trainer/pkg/gpu"
 	"github.com/fastygo/llm-trainer/pkg/judge"
 	"github.com/fastygo/llm-trainer/pkg/langfuse"
+	"github.com/fastygo/llm-trainer/pkg/reindex"
 	"github.com/fastygo/server/pkg/ports"
 	"github.com/fastygo/server/pkg/service"
 )
@@ -19,16 +20,17 @@ var (
 
 // Module is the LLM Trainer domain pack for fastygo/server.
 type Module struct {
-	svc        *service.CoreService
-	judge      judge.Judge
-	generator  Generator
-	now        func() time.Time
-	leaseTTL   time.Duration
-	bundleRoot string
-	langfuse   *langfuse.Client
-	gpu        gpu.Provider
-	gpuFake    *gpu.Fake
-	encoder    embedder.Encoder
+	svc            *service.CoreService
+	judge          judge.Judge
+	generator      Generator
+	now            func() time.Time
+	leaseTTL       time.Duration
+	bundleRoot     string
+	langfuse       *langfuse.Client
+	gpu            gpu.Provider
+	gpuFake        *gpu.Fake
+	reindexAdapter reindex.Adapter
+	encoder        embedder.Encoder
 }
 
 // NewModule constructs the trainer module. If j is nil, the deterministic stub judge is used.
