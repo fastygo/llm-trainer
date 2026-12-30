@@ -13,6 +13,7 @@ import (
 
 	"github.com/fastygo/core/meta"
 	"github.com/fastygo/core/panel"
+	"github.com/fastygo/llm-trainer/pkg/embedder"
 	"github.com/fastygo/llm-trainer/pkg/judge"
 	"github.com/fastygo/llm-trainer/pkg/langfuse"
 	"github.com/fastygo/llm-trainer/pkg/trainer"
@@ -139,6 +140,8 @@ func OpenStores(ctx context.Context) (*Runtime, error) {
 	}
 	mod := trainer.NewModule(svc, j)
 	mod.SetBundleRoot(filepath.Join(dataDir, "bundles"))
+	workerRoot := env("LLMTRAINER_WORKER_ROOT", "worker")
+	mod.SetEncoder(embedder.Python{Bin: env("LLMTRAINER_PYTHON", "python3"), WorkerRoot: workerRoot})
 	// LANGFUSE_HOST must be the self-hosted origin (https://langfuse.example.internal in docs). Never Langfuse Cloud.
 	if host := strings.TrimSpace(os.Getenv("LANGFUSE_HOST")); host != "" {
 		mod.SetLangfuse(&langfuse.Client{

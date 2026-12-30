@@ -13,17 +13,30 @@ import (
 
 // ArenaSummary is stored on the experiment and copied onto the model at promote.
 type ArenaSummary struct {
-	Passed        bool               `json:"passed"`
-	Threshold     float64            `json:"threshold"`
-	Mean          float64            `json:"mean"`
-	Judge         string             `json:"judge"`
-	HoldoutN      int                `json:"holdoutN"`
-	UnseenN       int                `json:"unseenN"`
-	BySplit       map[string]float64 `json:"bySplit"`
-	Experiment    string             `json:"experimentId,omitempty"`
-	ReferenceLeak bool               `json:"referenceLeak"`
-	StubJudge     bool               `json:"stubJudge"`
-	Matrix        []map[string]any   `json:"matrix,omitempty"`
+	Passed          bool               `json:"passed"`
+	Threshold       float64            `json:"threshold"`
+	Mean            float64            `json:"mean"`
+	Judge           string             `json:"judge"`
+	HoldoutN        int                `json:"holdoutN"`
+	UnseenN         int                `json:"unseenN"`
+	BySplit         map[string]float64 `json:"bySplit"`
+	Experiment      string             `json:"experimentId,omitempty"`
+	ReferenceLeak   bool               `json:"referenceLeak"`
+	StubJudge       bool               `json:"stubJudge"`
+	Matrix          []map[string]any   `json:"matrix,omitempty"`
+	Kind            string             `json:"kind,omitempty"`
+	K               int                `json:"k,omitempty"`
+	RecallAtK       float64            `json:"recallAtK,omitempty"`
+	MRR10           float64            `json:"mrrAt10,omitempty"`
+	NDCG10          float64            `json:"ndcgAt10,omitempty"`
+	BaseMRR10       float64            `json:"baseMrrAt10,omitempty"`
+	BaseRecallAtK   float64            `json:"baseRecallAtK,omitempty"`
+	BaseNDCG10      float64            `json:"baseNdcgAt10,omitempty"`
+	BeatsBase       bool               `json:"beatsBase,omitempty"`
+	BaseModelID     string             `json:"baseModelId,omitempty"`
+	CallerVectors   bool               `json:"callerVectors,omitempty"`
+	CallerThreshold bool               `json:"callerThreshold,omitempty"`
+	Diagnostic      bool               `json:"diagnostic,omitempty"`
 }
 
 func (m *Module) handleEvalArena(ctx context.Context, req ports.ActionRequest) (any, error) {
