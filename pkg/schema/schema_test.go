@@ -15,7 +15,7 @@ func TestEntityModelParses(t *testing.T) {
 		t.Fatalf("unexpected model: name=%s fp=%s", model.Name, fp)
 	}
 	want := []string{
-		"datasets", "dataset_items", "dataset_versions", "eval_suites", "eval_cases",
+		"datasets", "dataset_items", "dataset_versions", "review_batches", "eval_suites", "eval_cases",
 		"experiments", "scores", "runs", "adapters", "sweeps", "models", "exports", "bundles",
 	}
 	for _, name := range want {

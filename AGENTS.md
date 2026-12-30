@@ -61,9 +61,9 @@ See `docs/adr/ADR-0004-owner-only-approval.md` and `docs/adr/ADR-0005-auth-model
 A run requires an active eval suite. Stub judges, stub artifacts, and scoring of
 reference answers never allow promote (`docs/adr/ADR-0006-eval-gates.md`).
 
-Import accepts only records with consent purpose `llm_training`, anonymization status other than
-`none`, and review `approved`. A run binds to an immutable dataset version
-(`docs/adr/ADR-0003-dataset-versioning.md`). Empty train split fails the run.
+Import accepts only records with consent purpose `llm_training` and anonymization status other than
+`none`. `review.status` may be `pending`; versions include only `approved` items from accepted batches.
+A run binds to an immutable dataset version (`docs/adr/ADR-0003-dataset-versioning.md`). Empty train split fails the run.
 
 ## Layout
 

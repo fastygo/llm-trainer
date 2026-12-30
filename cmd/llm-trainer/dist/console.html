@@ -118,6 +118,7 @@
         <button data-view="embeddingEval">Embedding eval</button>
         <button data-view="scores">Scores</button>
         <button data-view="queues">Annotation queues</button>
+        <button data-view="batches">Review batches</button>
         <button data-view="scoreconfig">Score configs</button>
         <button data-view="compare">Experiment comparison</button>
         <div class="group">Training</div>
@@ -349,6 +350,37 @@
         },
         exports: async () => { const d = await list("exports"); heading("Export (ONNX for embeddings, GGUF Q8_0 for SFT/DPO)"); table(["modelId","format","status","path"], d.records, r => openDetail("Export", r)); },
         bundles: async () => { const d = await list("bundles"); heading("Bundle"); table(["name","modelId","status","path"], d.records, r => openDetail(r.data.name, r)); },
+        batches: async () => {
+          const d = await list("review_batches");
+          heading("Review batches", "Judge pre-scores the batch. The owner reviews a seeded 5–10% sample plus every disputed item. Accept publishes only approved items from accepted batches.");
+          table(["name","status","passed","rejected","disputed","errorRate"], d.records, r => {
+            openDetail(r.data.name, r);
+            const row = h("div", { className: "row" });
+            const acc = h("button", { className: "btn", text: "Accept batch" });
+            const ret = h("button", { className: "btn secondary", text: "Return" });
+            const cal = h("button", { className: "btn secondary", text: "Calibration" });
+            acc.onclick = async function () { await action("trainer.batches.accept", { batchId: r.id }); views.batches(); };
+            ret.onclick = async function () { await action("trainer.batches.return", { batchId: r.id }); views.batches(); };
+            cal.onclick = async function () {
+              const out = await action("trainer.batches.calibration", { batchId: r.id });
+              detail.appendChild(h("pre", { text: fmt(out) }));
+            };
+            row.appendChild(acc); row.appendChild(ret); row.appendChild(cal);
+            detail.appendChild(row);
+            action("trainer.batches.queue", { batchId: r.id }).then(function (q) {
+              (q.pending || []).forEach(function (item) {
+                const box = h("div", { className: "row" });
+                box.appendChild(h("span", { text: (item.recordId || item.itemId) + " score=" + item.judgeScore }));
+                const ok = h("button", { className: "btn", text: "Accept item" });
+                const no = h("button", { className: "btn secondary", text: "Reject item" });
+                ok.onclick = async function () { await action("trainer.batches.review", { batchId: r.id, itemId: item.itemId, verdict: "accept" }); views.batches(); };
+                no.onclick = async function () { await action("trainer.batches.review", { batchId: r.id, itemId: item.itemId, verdict: "reject" }); views.batches(); };
+                box.appendChild(ok); box.appendChild(no);
+                detail.appendChild(box);
+              });
+            });
+          });
+        },
         queues: async () => {
           const suites = await list("eval_suites");
           heading("Annotation queues", "Holdout cases that still need a human label.");
@@ -485,6 +517,12 @@
             "trainer.validate",
             "trainer.import_jsonl",
             "trainer.datasets.publish",
+            "trainer.batches.create",
+            "trainer.batches.queue",
+            "trainer.batches.review",
+            "trainer.batches.accept",
+            "trainer.batches.return",
+            "trainer.batches.calibration",
             "trainer.datasets.mine_hard_negatives",
             "trainer.runs.create",
             "trainer.runs.approve",

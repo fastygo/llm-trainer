@@ -7,6 +7,7 @@
   "nav.embeddingEval": "Embedding eval",
   "nav.scores": "Scores",
   "nav.queues": "Annotation queues",
+  "nav.batches": "Review batches",
   "nav.scoreconfig": "Score configs",
   "nav.compare": "Experiment comparison",
   "nav.runs": "Runs",

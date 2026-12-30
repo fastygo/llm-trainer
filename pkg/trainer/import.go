@@ -135,8 +135,10 @@ func (m *Module) handleImportJSONL(ctx context.Context, req ports.ActionRequest)
 		if err != nil {
 			return nil, fmt.Errorf("publish dataset version: %w", err)
 		}
-		report.VersionID = ver.ID
-		report.VersionHash = asString(ver.Data["hash"])
+		if ver.ID != "" {
+			report.VersionID = ver.ID
+			report.VersionHash = asString(ver.Data["hash"])
+		}
 	}
 	return report, nil
 }

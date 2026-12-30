@@ -19,7 +19,8 @@ Read [`docs/contract-v1.md`](contract-v1.md) and the schema at
 5b. Retrieval: `query.text` + `query.generator`, `positives[]`; optional `hardNegatives[]`
 6. `consent.purposes` contains `llm_training`
 7. `anonymization.status` is not `none`
-8. `review.status` is `approved`
+8. `review.status` is `approved` for train-ready lines. `pending` is valid
+   on ingest via `trainer.batches.create`; only **accepted** batches publish.
 9. `provenance.turns` covers every answer (`messages`, `chosen`, `rejected`)
    with `training_allowed: true` and an allow-listed `model`
 10. No frontier generator: claude, gpt/openai, gemini, grok, or unknown names.
@@ -69,5 +70,6 @@ reviewer id. Autonomous defaults are in
 
 Do not drop unknown fields on the floor in a way that hides them: closed
 objects reject extras. Do not rewrite `review.status` from `pending` to
-`approved` in the adapter. Approval is an explicit field on the record
-(and spend approval is a separate owner action).
+`approved` in the adapter. Batch accept (`trainer.batches.accept`) is the
+owner action that marks a batch train-ready. Spend approval is a separate
+owner action on runs.

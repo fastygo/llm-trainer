@@ -7,6 +7,7 @@
   "nav.embeddingEval": "Оценка эмбеддингов",
   "nav.scores": "Оценки",
   "nav.queues": "Очереди разметки",
+  "nav.batches": "Пакеты ревью",
   "nav.scoreconfig": "Конфиги оценок",
   "nav.compare": "Сравнение экспериментов",
   "nav.runs": "Запуски",

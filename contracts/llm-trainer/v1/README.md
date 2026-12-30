@@ -17,6 +17,6 @@ parallel hand-written copy of the field rules.
 
 Every record must set `"contract": "llm-trainer/v1"`. Unknown or missing values
 are rejected. Mandatory consent (`llm_training`), anonymization (not `none`),
-and review (`approved`) live in this schema. Provenance allow-list and the
+and review (required object; train-ready status is `approved`) live in this schema. Provenance allow-list and the
 frontier ban are applied in Go after schema success (substring matching is not
 expressed in the schema).

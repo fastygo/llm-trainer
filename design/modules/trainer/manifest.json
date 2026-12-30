@@ -38,6 +38,12 @@
   },
   "mcpTools": [
     { "name": "trainer.import_jsonl", "action": "trainer.import_jsonl" },
+    { "name": "trainer.batches.create", "action": "trainer.batches.create" },
+    { "name": "trainer.batches.queue", "action": "trainer.batches.queue" },
+    { "name": "trainer.batches.review", "action": "trainer.batches.review" },
+    { "name": "trainer.batches.accept", "action": "trainer.batches.accept" },
+    { "name": "trainer.batches.return", "action": "trainer.batches.return" },
+    { "name": "trainer.batches.calibration", "action": "trainer.batches.calibration" },
     { "name": "trainer.datasets.publish", "action": "trainer.datasets.publish" },
     { "name": "trainer.runs.create", "action": "trainer.runs.create" },
     { "name": "trainer.runs.approve", "action": "trainer.runs.approve" },

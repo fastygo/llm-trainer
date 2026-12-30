@@ -48,7 +48,14 @@ func (m *Module) publishDatasetVersion(ctx context.Context, p domain.Principal, 
 	if err != nil {
 		return domain.Record{}, err
 	}
+	items, err = m.versionableItems(ctx, p, serverDataset, items)
+	if err != nil {
+		return domain.Record{}, err
+	}
 	snap := snapshotItems(items)
+	if snap.ItemCount == 0 {
+		return domain.Record{}, nil
+	}
 	n := nextVersionNumber(ctx, m, p, serverDataset, trainingDatasetID)
 	now := m.clock().Format("2006-01-02T15:04:05Z")
 	verLabel := "v" + strconv.Itoa(n)
@@ -92,6 +99,31 @@ type snapRow struct {
 	Query         string   `json:"query,omitempty"`
 	Positives     []string `json:"positives,omitempty"`
 	HardNegatives []string `json:"hardNegatives,omitempty"`
+}
+
+func (m *Module) versionableItems(ctx context.Context, p domain.Principal, serverDataset string, items []domain.Record) ([]domain.Record, error) {
+	accepted := map[string]bool{}
+	batches, err := m.queryAll(ctx, p, serverDataset, ColReviewBatches, nil)
+	if err != nil {
+		return nil, err
+	}
+	for _, b := range batches {
+		if asString(b.Data["status"]) == BatchAccepted {
+			accepted[b.ID] = true
+		}
+	}
+	out := make([]domain.Record, 0, len(items))
+	for _, rec := range items {
+		if asString(rec.Data["reviewStatus"]) != ReviewApproved {
+			continue
+		}
+		bid := asString(rec.Data["batchId"])
+		if bid != "" && !accepted[bid] {
+			continue
+		}
+		out = append(out, rec)
+	}
+	return out, nil
 }
 
 func snapshotItems(items []domain.Record) itemSnapshot {
