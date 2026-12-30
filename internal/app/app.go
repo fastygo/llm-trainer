@@ -14,6 +14,7 @@ import (
 	"github.com/fastygo/core/meta"
 	"github.com/fastygo/core/panel"
 	"github.com/fastygo/llm-trainer/pkg/judge"
+	"github.com/fastygo/llm-trainer/pkg/langfuse"
 	"github.com/fastygo/llm-trainer/pkg/trainer"
 	"github.com/fastygo/server/pkg/domain"
 	"github.com/fastygo/server/pkg/httpapi"
@@ -138,6 +139,13 @@ func OpenStores(ctx context.Context) (*Runtime, error) {
 	}
 	mod := trainer.NewModule(svc, j)
 	mod.SetBundleRoot(filepath.Join(dataDir, "bundles"))
+	if host := strings.TrimSpace(os.Getenv("LANGFUSE_HOST")); host != "" {
+		mod.SetLangfuse(&langfuse.Client{
+			BaseURL:   strings.TrimRight(host, "/"),
+			PublicKey: strings.TrimSpace(os.Getenv("LANGFUSE_PUBLIC_KEY")),
+			SecretKey: strings.TrimSpace(os.Getenv("LANGFUSE_SECRET_KEY")),
+		})
+	}
 	if err := svc.RegisterModule(mod); err != nil {
 		st.Close()
 		return nil, err

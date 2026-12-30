@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io/fs"
@@ -13,6 +14,8 @@ import (
 	"syscall"
 
 	"github.com/fastygo/llm-trainer/internal/app"
+	"github.com/fastygo/llm-trainer/pkg/apiclient"
+	"github.com/fastygo/llm-trainer/pkg/trainer"
 )
 
 //go:embed all:dist
@@ -58,10 +61,49 @@ func main() {
 		}
 	case "version":
 		fmt.Println(app.Version)
+	case "actions":
+		for _, name := range trainer.CLIActionNames() {
+			fmt.Println(name)
+		}
+	case "action":
+		if err := runAction(os.Args[2:]); err != nil {
+			log.Fatal(err)
+		}
 	default:
 		usage()
 		os.Exit(2)
 	}
+}
+
+func runAction(args []string) error {
+	fs := flag.NewFlagSet("action", flag.ExitOnError)
+	base := fs.String("base-url", envOr("LLMTRAINER_BASE", "http://127.0.0.1:8080"), "API base URL")
+	ds := fs.String("dataset", "trainer", "server dataset id")
+	token := fs.String("token", os.Getenv("LLMTRAINER_OWNER_TOKEN"), "bearer token")
+	input := fs.String("input", "{}", "JSON payload")
+	_ = fs.Parse(args)
+	if fs.NArg() < 1 {
+		return fmt.Errorf("action name is required (see llm-trainer actions)")
+	}
+	name := fs.Arg(0)
+	var payload any
+	if err := json.Unmarshal([]byte(*input), &payload); err != nil {
+		return fmt.Errorf("input JSON: %w", err)
+	}
+	c := &apiclient.Client{BaseURL: *base, Dataset: *ds, Token: *token}
+	raw, err := c.Action(name, payload)
+	if err != nil {
+		return err
+	}
+	fmt.Println(string(raw))
+	return nil
+}
+
+func envOr(k, fallback string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return fallback
 }
 
 func usage() {
@@ -71,16 +113,10 @@ Usage:
   llm-trainer serve
   llm-trainer install
   llm-trainer import --file testdata/sample.jsonl --dataset godudy-ds-v0
+  llm-trainer actions
+  llm-trainer action trainer.preview --input '{}'
   llm-trainer version
 
-Environment:
-  LLMTRAINER_ENV       dev|production (default production)
-  LLMTRAINER_DATA      data directory (default data)
-  LLMTRAINER_DSN       sqlite://... or postgres://...
-  LLMTRAINER_LISTEN    listen address (default 127.0.0.1:8080)
-  LLMTRAINER_OFFLINE   1 (default) uses OfflinePrincipal for REST/MCP
-  LLMTRAINER_PATH      panel path (default /admin)
-  CLOUDRU_API_KEY      GigaChat judge key (optional; stub is the default)
-  LLAMA_CPP_DIR        llama.cpp checkout for real GGUF Q8_0 conversion
+Environment: see docs/deploy-client.md (owner fills tokens and URLs; never print secrets).
 `, app.Version)
 }

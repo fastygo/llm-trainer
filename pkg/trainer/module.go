@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/fastygo/llm-trainer/pkg/gpu"
 	"github.com/fastygo/llm-trainer/pkg/judge"
+	"github.com/fastygo/llm-trainer/pkg/langfuse"
 	"github.com/fastygo/server/pkg/domain"
 	"github.com/fastygo/server/pkg/ports"
 	"github.com/fastygo/server/pkg/service"
@@ -23,6 +25,9 @@ type Module struct {
 	now        func() time.Time
 	leaseTTL   time.Duration
 	bundleRoot string
+	langfuse   *langfuse.Client
+	gpu        gpu.Provider
+	gpuFake    *gpu.Fake
 }
 
 // NewModule constructs the trainer module. If j is nil, the deterministic stub judge is used.
@@ -69,6 +74,16 @@ func (m *Module) clock() time.Time {
 
 func (m *Module) Name() string { return "trainer" }
 
+// CLIActionNames is the MCP tool list the CLI wraps one-for-one.
+func CLIActionNames() []string {
+	tools := (*Module)(nil).MCPTools()
+	out := make([]string, 0, len(tools))
+	for _, t := range tools {
+		out = append(out, t.Name)
+	}
+	return out
+}
+
 func (m *Module) Actions() map[string]ports.ActionHandler {
 	return map[string]ports.ActionHandler{
 		"import_jsonl":        m.handleImportJSONL,
@@ -89,6 +104,12 @@ func (m *Module) Actions() map[string]ports.ActionHandler {
 		"eval.pairwise":       m.handleEvalPairwise,
 		"eval.rag_compare":    m.handleEvalRAGCompare,
 		"models.rollback":     m.handleModelRollback,
+		"eval.score_config":   m.handleEvalScoreConfig,
+		"eval.compare":        m.handleEvalCompare,
+		"langfuse.import":     m.handleLangfuseImport,
+		"gpu.quote":           m.handleGPUQuote,
+		"gpu.start":           m.handleGPUStart,
+		"gpu.stop":            m.handleGPUStop,
 		"preview":             m.handlePreview,
 		"runs.next_queued":    m.handleNextQueued,
 	}
@@ -114,6 +135,12 @@ func (m *Module) ActionCapabilities() map[string]domain.Capability {
 		"eval.pairwise":       CapApprove,
 		"eval.rag_compare":    domain.CapRecordsWrite,
 		"models.rollback":     CapApprove,
+		"eval.score_config":   CapApprove,
+		"eval.compare":        domain.CapRecordsRead,
+		"langfuse.import":     domain.CapRecordsWrite,
+		"gpu.quote":           domain.CapRecordsRead,
+		"gpu.start":           CapApprove,
+		"gpu.stop":            CapApprove,
 		"preview":             domain.CapRecordsRead,
 		"runs.next_queued":    domain.CapRecordsRead,
 	}
@@ -140,6 +167,12 @@ func (m *Module) MCPTools() []ports.MCPToolSpec {
 		{Name: "trainer.eval.pairwise", Description: "Owner-only: blind A/B preference between two model versions", RequiredCap: CapApprove, Action: "trainer.eval.pairwise"},
 		{Name: "trainer.eval.rag_compare", Description: "Generate and score the same case with and without RAG context", RequiredCap: domain.CapRecordsWrite, Action: "trainer.eval.rag_compare"},
 		{Name: "trainer.models.rollback", Description: "Owner-only: restore a previously passing model as the promoted channel head", RequiredCap: CapApprove, Action: "trainer.models.rollback"},
+		{Name: "trainer.eval.score_config", Description: "Owner-only: get or save the scoring axes and threshold for an eval suite", RequiredCap: CapApprove, Action: "trainer.eval.score_config"},
+		{Name: "trainer.eval.compare", Description: "Compare two experiment summaries side by side", RequiredCap: domain.CapRecordsRead, Action: "trainer.eval.compare"},
+		{Name: "trainer.langfuse.import", Description: "Import Langfuse datasets and scores through the public API adapter", RequiredCap: domain.CapRecordsWrite, Action: "trainer.langfuse.import"},
+		{Name: "trainer.gpu.quote", Description: "Planning estimate for a rented GPU worker (not a quote)", RequiredCap: domain.CapRecordsRead, Action: "trainer.gpu.quote"},
+		{Name: "trainer.gpu.start", Description: "Owner-only: start a remote GPU worker for an approved run", RequiredCap: CapApprove, Action: "trainer.gpu.start"},
+		{Name: "trainer.gpu.stop", Description: "Owner-only: stop a remote GPU worker", RequiredCap: CapApprove, Action: "trainer.gpu.stop"},
 		{Name: "trainer.preview", Description: "List pending_approval runs with cost and time estimates for the approve-spend dialog", RequiredCap: domain.CapRecordsRead, Action: "trainer.preview"},
 	}
 }

@@ -20,6 +20,8 @@ bash scripts/smoke.sh                    # install, import, approve, stub worker
 bash scripts/cpu-cycle.sh                # real tiny-random Qwen2 SFT→DPO→eval→promote (needs worker/requirements-train.txt)
 python3 -m unittest discover -s worker/tests -v
 LLMTRAINER_ENV=dev LLMTRAINER_OFFLINE=1 ./llm-trainer serve
+./llm-trainer actions
+./llm-trainer action trainer.preview --input '{}'
 ```
 
 Training console (sheet menu, side panel, approve-spend dialog): http://127.0.0.1:8080/ and `/console`.
@@ -68,7 +70,10 @@ Import accepts only records with consent purpose `llm_training`, anonymization s
 - `pkg/trainer`: domain module, one file (or file pair + `_test.go`) per vertical slice.
 - `pkg/record`: JSONL record types (`conversation`, `feedback`, `sft`, `dpo`).
 - `pkg/provenance`: allow-list and frontier-model filter.
-- `pkg/judge`: eval judge interface, deterministic stub, GigaChat-4-708B client.
+- `pkg/judge`: eval judge interface, deterministic stub, GigaChat-4-708B client (fake OpenAI server in tests).
+- `pkg/langfuse`: public API adapter (fake server in tests).
+- `pkg/gpu`: rental provider interface (fake provider in tests).
+- `pkg/apiclient`: thin REST client for CLI/MCP parity.
 - `worker/`: Python training worker (HF TRL LoRA, GGUF Q8_0 export, CPU smoke recipe).
 - `web/`: overlay and console sources copied into `dist/` by `bun run build:ui`.
 - `design/modules/trainer/`: module manifest, entity mirror, navigation vocabulary.
