@@ -99,14 +99,21 @@ jobs:
       - name: pin and install training extras
         env:
           HF_HOME: ${{ runner.temp }}/hf
-          TRANSFORMERS_OFFLINE: "0"
         run: pip install -r worker/requirements-train.txt
+      - name: materialize tiny Qwen2
+        env:
+          HF_HUB_OFFLINE: "1"
+          TRANSFORMERS_OFFLINE: "1"
+          TINY_QWEN: ${{ runner.temp }}/tiny-qwen2
+        run: python3 scripts/make_tiny_qwen2.py --out "$TINY_QWEN"
       - name: end-to-end CPU cycle
         env:
           LLMTRAINER_ENV: dev
           LLMTRAINER_OFFLINE: "1"
           LLMTRAINER_DATA: ${{ runner.temp }}/trainer-data
           LLMTRAINER_LISTEN: 127.0.0.1:18080
+          LLMTRAINER_SMOKE_MODEL: ${{ runner.temp }}/tiny-qwen2
           HF_HOME: ${{ runner.temp }}/hf
-          TRANSFORMERS_OFFLINE: "0"
+          HF_HUB_OFFLINE: "1"
+          TRANSFORMERS_OFFLINE: "1"
         run: bash scripts/cpu-cycle.sh

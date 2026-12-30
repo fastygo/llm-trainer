@@ -13,6 +13,7 @@ import urllib.request
 from pathlib import Path
 
 BASE = os.environ.get("LLMTRAINER_BASE", "http://127.0.0.1:18080")
+SMOKE_MODEL = (os.environ.get("LLMTRAINER_SMOKE_MODEL") or "").strip()
 DS = "trainer"
 TRAINING_DS = "godudy-ds-v0"
 ROOT = Path(__file__).resolve().parents[1]
@@ -65,11 +66,18 @@ def worker_once() -> None:
     )
 
 
+def smoke_recipe(**extra: object) -> dict:
+    recipe = {"preset": "smoke", "maxSteps": 3, "maxSeqLen": 64, **extra}
+    if SMOKE_MODEL:
+        recipe["baseModel"] = SMOKE_MODEL
+    return recipe
+
+
 def main() -> None:
     sft = action("trainer.runs.create", {
         "type": "sft",
         "datasetId": TRAINING_DS,
-        "recipe": {"preset": "smoke", "maxSteps": 3, "maxSeqLen": 64},
+        "recipe": smoke_recipe(),
     })
     sft_id = sft["record"]["id"]
     recipe = (sft["record"].get("data") or {}).get("recipe") or {}
@@ -87,7 +95,7 @@ def main() -> None:
     dpo = action("trainer.runs.create", {
         "type": "dpo",
         "datasetId": TRAINING_DS,
-        "recipe": {"preset": "smoke", "fromRunId": sft_id, "maxSteps": 3, "maxSeqLen": 64},
+        "recipe": smoke_recipe(fromRunId=sft_id),
     })
     dpo_id = dpo["record"]["id"]
     action("trainer.runs.approve", {"runId": dpo_id})

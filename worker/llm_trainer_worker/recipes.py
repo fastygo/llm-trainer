@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 SMOKE_BASE_MODEL = "hf-internal-testing/tiny-random-Qwen2ForCausalLM"
@@ -35,7 +36,10 @@ def recipe_from_run(record: dict[str, Any]) -> dict[str, Any]:
     if recipe.get("preset") == "smoke":
         for key, value in SMOKE_RECIPE.items():
             out.setdefault(key, value)
-        if not recipe.get("baseModel"):
+        override = (os.environ.get("LLMTRAINER_SMOKE_MODEL") or "").strip()
+        if override:
+            out["baseModel"] = override
+        elif not recipe.get("baseModel"):
             out["baseModel"] = SMOKE_BASE_MODEL
     return out
 

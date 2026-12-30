@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -85,6 +87,19 @@ class WorkerTests(unittest.TestCase):
         r = recipe_from_run(rec)
         self.assertEqual(r["device"], "cpu")
         self.assertTrue(r["stub"])
+
+    def test_smoke_base_model_env_overrides_hub_id(self) -> None:
+        rec = {
+            "data": {
+                "recipe": {
+                    "preset": "smoke",
+                    "baseModel": "hf-internal-testing/tiny-random-Qwen2ForCausalLM",
+                }
+            }
+        }
+        with patch.dict(os.environ, {"LLMTRAINER_SMOKE_MODEL": "/tmp/tiny-qwen2"}):
+            r = recipe_from_run(rec)
+        self.assertEqual(r["baseModel"], "/tmp/tiny-qwen2")
 
     def test_stub_train_writes_gguf_marker(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

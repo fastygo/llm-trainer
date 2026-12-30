@@ -1,8 +1,11 @@
 # CPU smoke (tiny-random Qwen2, TRL LoRA)
 
 PR CI job `test` uses the stub trainer (`LLMTRAINER_STUB=1`). Job `cpu-smoke` installs
-pinned `worker/requirements-train.txt` and runs the real tiny-random Qwen2 cycle
+pinned `worker/requirements-train.txt`, writes a tiny random Qwen2 checkpoint locally
+(`scripts/make_tiny_qwen2.py`, no Hugging Face Hub), and runs the real cycle
 (import → version → SFT → DPO from the SFT adapter → eval → promote → export → bundle).
+Set `LLMTRAINER_SMOKE_MODEL` to a local folder to skip Hub; the worker uses that path
+for the smoke recipe.
 
 ## Recipe
 
