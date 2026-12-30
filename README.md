@@ -111,7 +111,8 @@ Import requires consent purpose `llm_training`, anonymization other than `none`,
 | `LLMTRAINER_JUDGE` | `stub` | Set `gigachat` plus `CLOUDRU_API_KEY` to use GigaChat-4-708B |
 | `CLOUDRU_API_KEY` | empty | Cloud.ru Foundation Models key (never committed) |
 | `CLOUDRU_BASE_URL` | Cloud.ru v1 | OpenAI-compatible Foundation Models URL |
-| `LANGFUSE_HOST` | empty | Langfuse public API origin |
+| `CLOUDRU_MODEL` | `GigaChat/GigaChat-4-708B-A41` | Cloud.ru model id — **to be verified** against the catalog |
+| `LANGFUSE_HOST` | empty | Self-hosted Langfuse origin, e.g. `https://langfuse.example.internal` (never Langfuse Cloud) |
 | `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` | empty | Langfuse Basic auth |
 | `LLMTRAINER_STUB` | unset | Worker: skip HF/TRL and write a GGUF marker file |
 | `LLAMA_CPP_DIR` | empty | Worker: real GGUF Q8_0 conversion (fails closed if llama-quantize is missing) |

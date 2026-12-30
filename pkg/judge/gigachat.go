@@ -16,7 +16,7 @@ import (
 const (
 	GigaChatName    = "gigachat-4-708b"
 	defaultEndpoint = "https://foundation-models.api.cloud.ru/v1"
-	defaultModel    = "GigaChat/GigaChat-4-708B-A41"
+	defaultModel    = "GigaChat/GigaChat-4-708B-A41" // to be verified against the Cloud.ru catalog
 )
 
 // GigaChat scores outputs through the Cloud.ru OpenAI-compatible Foundation Models API.

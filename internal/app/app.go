@@ -139,6 +139,7 @@ func OpenStores(ctx context.Context) (*Runtime, error) {
 	}
 	mod := trainer.NewModule(svc, j)
 	mod.SetBundleRoot(filepath.Join(dataDir, "bundles"))
+	// LANGFUSE_HOST must be the self-hosted origin (https://langfuse.example.internal in docs). Never Langfuse Cloud.
 	if host := strings.TrimSpace(os.Getenv("LANGFUSE_HOST")); host != "" {
 		mod.SetLangfuse(&langfuse.Client{
 			BaseURL:   strings.TrimRight(host, "/"),
