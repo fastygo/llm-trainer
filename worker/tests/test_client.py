@@ -41,8 +41,12 @@ class FakeAPI(BaseHTTPRequestHandler):
         self._json(404, {"error": "not found"})
 
     def do_POST(self) -> None:  # noqa: N802
+        self.store["auth"] = self.headers.get("Authorization")
         length = int(self.headers.get("Content-Length") or 0)
         body = json.loads(self.rfile.read(length) or b"{}")
+        if self.path.endswith("/actions/trainer.runs.next_queued"):
+            self._json(200, {"record": None})
+            return
         if self.path.endswith("/actions/trainer.runs.claim"):
             run = self.store.get("queued")
             if not run:
@@ -90,8 +94,8 @@ class WorkerTests(unittest.TestCase):
 
     def test_dump_filters_dpo(self) -> None:
         items = [
-            {"data": {"type": "sft", "datasetId": "ds", "payload": {"id": "s", "type": "sft"}}},
-            {"data": {"type": "dpo", "datasetId": "ds", "payload": {"id": "d", "type": "dpo"}}},
+            {"data": {"type": "sft", "datasetId": "ds", "split": "train", "payload": {"id": "s", "type": "sft"}}},
+            {"data": {"type": "dpo", "datasetId": "ds", "split": "train", "payload": {"id": "d", "type": "dpo"}}},
         ]
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "x.jsonl"
@@ -104,6 +108,32 @@ class WorkerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             p = write_stub_gguf(Path(tmp) / "m.gguf")
             self.assertTrue(p.read_bytes().startswith(GGUF_MAGIC))
+
+    def test_empty_train_refuses(self) -> None:
+        items = [
+            {"data": {"type": "sft", "split": "validation", "payload": {"id": "v", "type": "sft"}}},
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "x.jsonl"
+            n = dump_items_jsonl(items, path, "sft")
+            self.assertEqual(n, 0)
+            with self.assertRaises(RuntimeError) as ctx:
+                run_training("sft", {"stub": True, "maxSteps": 1, "baseModel": "x"}, path, Path(tmp) / "out")
+            self.assertIn("empty", str(ctx.exception).lower())
+
+    def test_client_sends_bearer_token(self) -> None:
+        FakeAPI.store = {"queued": None, "auth": None}
+        httpd = HTTPServer(("127.0.0.1", 0), FakeAPI)
+        t = Thread(target=httpd.serve_forever, daemon=True)
+        t.start()
+        try:
+            host, port = httpd.server_address
+            c = TrainerClient(f"http://{host}:{port}", "trainer", token="worker-secret")
+            c.next_queued()
+            self.assertEqual(FakeAPI.store.get("auth"), "Bearer worker-secret")
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
 
     def test_client_claim_and_report(self) -> None:
         FakeAPI.store = {

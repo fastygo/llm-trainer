@@ -15,6 +15,7 @@ import (
 	"github.com/fastygo/core/panel"
 	"github.com/fastygo/llm-trainer/pkg/judge"
 	"github.com/fastygo/llm-trainer/pkg/trainer"
+	"github.com/fastygo/server/pkg/domain"
 	"github.com/fastygo/server/pkg/httpapi"
 	"github.com/fastygo/server/pkg/mount"
 	"github.com/fastygo/server/pkg/service"
@@ -74,8 +75,50 @@ func MetaDSN(dataDir string) string {
 }
 
 func Offline() bool {
+	if !DevMode() {
+		return false
+	}
 	v := strings.ToLower(env("LLMTRAINER_OFFLINE", "1"))
 	return v == "1" || v == "true" || v == "yes"
+}
+
+// TokenCredentials reads owner, worker, and agent bearer tokens from the environment.
+func TokenCredentials() []httpapi.Credential {
+	var creds []httpapi.Credential
+	if tok := env("LLMTRAINER_OWNER_TOKEN", ""); tok != "" {
+		creds = append(creds, httpapi.Credential{
+			Token:     tok,
+			ID:        "owner",
+			MCPAccess: true,
+			Grants:    []domain.Grant{{Dataset: domain.AllDatasets, Role: domain.RoleAdmin, PII: true}},
+		})
+	}
+	if tok := env("LLMTRAINER_WORKER_TOKEN", ""); tok != "" {
+		creds = append(creds, httpapi.Credential{
+			Token:  tok,
+			ID:     "worker",
+			Grants: []domain.Grant{{Dataset: domain.AllDatasets, Role: domain.RoleWrite}},
+		})
+	}
+	if tok := env("LLMTRAINER_AGENT_TOKEN", ""); tok != "" {
+		creds = append(creds, httpapi.Credential{
+			Token:  tok,
+			ID:     "agent",
+			Grants: []domain.Grant{{Dataset: domain.AllDatasets, Role: domain.RoleWrite}},
+		})
+	}
+	return creds
+}
+
+// RequireServeAuth fails closed in production when the owner token is missing.
+func RequireServeAuth() error {
+	if Offline() {
+		return nil
+	}
+	if env("LLMTRAINER_OWNER_TOKEN", "") == "" {
+		return fmt.Errorf("production requires LLMTRAINER_OWNER_TOKEN (set LLMTRAINER_ENV=dev and LLMTRAINER_OFFLINE=1 only for local labs)")
+	}
+	return nil
 }
 
 // OpenStores opens the core store and registers the trainer module.
@@ -125,6 +168,7 @@ func Open(ctx context.Context, ui fs.FS) (*Runtime, error) {
 	rt.API = httpapi.NewHandler(rt.Svc, httpapi.Config{
 		BasePath:    "/api/v1",
 		OfflineMode: Offline(),
+		Credentials: TokenCredentials(),
 	})
 
 	m, err := meta.OpenDSN(ctx, MetaDSN(DataDir()))

@@ -15,7 +15,7 @@ func TestEntityModelParses(t *testing.T) {
 		t.Fatalf("unexpected model: name=%s fp=%s", model.Name, fp)
 	}
 	want := []string{
-		"datasets", "dataset_items", "eval_suites", "eval_cases",
+		"datasets", "dataset_items", "dataset_versions", "eval_suites", "eval_cases",
 		"experiments", "scores", "runs", "models", "exports", "bundles",
 	}
 	for _, name := range want {
@@ -31,7 +31,7 @@ func TestEntityModelParses(t *testing.T) {
 	for _, f := range runs.Fields {
 		names[f.Name] = true
 	}
-	for _, f := range []string{"leaseToken", "leaseUntil", "workerId"} {
+	for _, f := range []string{"leaseToken", "leaseUntil", "workerId", "datasetVersionId", "datasetVersionHash", "trainRecordIds"} {
 		if !names[f] {
 			t.Errorf("runs missing field %s", f)
 		}

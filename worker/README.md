@@ -17,6 +17,10 @@ LLMTRAINER_STUB=1 PYTHONPATH=worker python3 -m llm_trainer_worker \
   --base-url http://127.0.0.1:8080 --dataset trainer --once
 ```
 
+Outside the local lab the worker sends `Authorization: Bearer` from `--token` or
+`LLMTRAINER_WORKER_TOKEN`. An empty train split fails the run; there is no dummy
+`hi` / `hello` fallback.
+
 The stub writes a GGUF-magic marker file under `artifacts/<runId>/model.gguf`
 and reports `succeeded`. It does not download weights.
 

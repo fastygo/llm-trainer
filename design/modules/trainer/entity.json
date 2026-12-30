@@ -12,7 +12,20 @@
         { "name": "locale", "type": "string" },
         { "name": "status", "type": "enum", "options": [{ "value": "draft" }, { "value": "published" }, { "value": "archived" }] },
         { "name": "itemCount", "type": "integer" },
-        { "name": "manifest", "type": "json" }
+        { "name": "manifest", "type": "json" },
+        { "name": "latestVersionId", "type": "string" }
+      ]
+    },
+    {
+      "name": "dataset_versions",
+      "fields": [
+        { "name": "datasetId", "type": "string", "required": true },
+        { "name": "version", "type": "string", "required": true },
+        { "name": "hash", "type": "string", "required": true },
+        { "name": "manifest", "type": "json", "required": true },
+        { "name": "itemCount", "type": "integer" },
+        { "name": "trainCount", "type": "integer" },
+        { "name": "frozenAt", "type": "datetime" }
       ]
     },
     {
@@ -85,6 +98,9 @@
         { "name": "type", "type": "enum", "required": true, "options": [{ "value": "sft" }, { "value": "dpo" }] },
         { "name": "baseModel", "type": "string", "required": true },
         { "name": "datasetId", "type": "string", "required": true },
+        { "name": "datasetVersionId", "type": "string" },
+        { "name": "datasetVersionHash", "type": "string" },
+        { "name": "trainRecordIds", "type": "json" },
         { "name": "recipe", "type": "json", "required": true },
         { "name": "status", "type": "enum", "required": true, "options": [{ "value": "pending_approval" }, { "value": "queued" }, { "value": "running" }, { "value": "succeeded" }, { "value": "failed" }, { "value": "rejected" }, { "value": "cancelled" }] },
         { "name": "approvalState", "type": "enum", "required": true, "options": [{ "value": "pending" }, { "value": "approved" }, { "value": "rejected" }] },

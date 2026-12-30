@@ -38,6 +38,7 @@
   },
   "mcpTools": [
     { "name": "trainer.import_jsonl", "action": "trainer.import_jsonl" },
+    { "name": "trainer.datasets.publish", "action": "trainer.datasets.publish" },
     { "name": "trainer.runs.create", "action": "trainer.runs.create" },
     { "name": "trainer.runs.approve", "action": "trainer.runs.approve" },
     { "name": "trainer.runs.reject", "action": "trainer.runs.reject" },

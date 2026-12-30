@@ -21,8 +21,10 @@ python3 -m unittest discover -s worker/tests -v
 LLMTRAINER_ENV=dev LLMTRAINER_OFFLINE=1 ./llm-trainer serve
 ```
 
-Panel: http://127.0.0.1:8080/admin (dev login `admin` / `admin@123`).
 Training console (sheet menu, side panel, approve-spend dialog): http://127.0.0.1:8080/ and `/console`.
+The core panel at `/admin` is available when `LLMTRAINER_ENV=dev`. Production uses bearer tokens
+(`LLMTRAINER_OWNER_TOKEN`, `LLMTRAINER_WORKER_TOKEN`, `LLMTRAINER_AGENT_TOKEN`); OfflinePrincipal
+is only enabled in explicit dev mode. Approve and promote are owner-only (`schema.write`).
 
 ## Rules
 
@@ -47,7 +49,13 @@ Allow-list: `gigachat-4-708b`, `godudy` / `godudy-rag`, `human`, `deepseek`, `mi
 Spending actions (starting a Run) always require an explicit approve call. A run is created as
 `pending_approval` with a cost/time estimate (planning figure, not a quote) and moves to `queued`
 only after `trainer.runs.approve`. The worker claims `queued` runs under an exclusive lease.
-Never auto-queue GPU work from create, import, or a UI shortcut.
+Never auto-queue GPU work from create, import, or a UI shortcut. Approve, reject, and promote
+are owner-only; an MCP agent may create a run and read a preview but cannot approve that run.
+See `docs/adr/ADR-0004-owner-only-approval.md` and `docs/adr/ADR-0005-auth-model.md`.
+
+Import accepts only records with consent purpose `llm_training`, anonymization status other than
+`none`, and review `approved`. A run binds to an immutable dataset version
+(`docs/adr/ADR-0003-dataset-versioning.md`). Empty train split fails the run.
 
 ## Layout
 

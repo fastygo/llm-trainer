@@ -31,7 +31,12 @@ def run_once(client: TrainerClient, artifacts: Path, worker_id: str | None = Non
         if training_ds:
             items = [it for it in items if (it.get("data") or {}).get("datasetId") == training_ds]
         jsonl_path = out_dir / "train.jsonl"
-        dump_items_jsonl(items, jsonl_path, run_type)
+        train_ids = data.get("trainRecordIds") or []
+        if isinstance(train_ids, str):
+            train_ids = []
+        n = dump_items_jsonl(items, jsonl_path, run_type, train_ids=[str(x) for x in train_ids] or None)
+        if n == 0:
+            raise RuntimeError("no train-split records; refusing to train on an empty set")
         metrics = run_training(
             run_type,
             recipe,

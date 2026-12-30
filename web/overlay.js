@@ -42,48 +42,83 @@
     return Math.round(s / 60) + " min";
   }
 
+  function el(tag, attrs) {
+    const n = document.createElement(tag);
+    const a = attrs || {};
+    Object.keys(a).forEach(function (k) {
+      if (k === "className") n.className = a[k];
+      else if (k === "text") n.textContent = a[k];
+      else if (k === "hidden") n.hidden = !!a[k];
+      else n.setAttribute(k, a[k]);
+    });
+    for (let i = 2; i < arguments.length; i++) {
+      const c = arguments[i];
+      if (c == null) continue;
+      n.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+    }
+    return n;
+  }
+
+  function dtPair(dl, label, value) {
+    dl.appendChild(el("dt", { text: label }));
+    dl.appendChild(el("dd", { text: value }));
+  }
+
   function render(host, data) {
     const runs = data.runs || [];
-    host.innerHTML = "";
-    const wrap = document.createElement("div");
-    wrap.className = "trainer-preview";
-    wrap.innerHTML =
-      '<p class="muted">' + (data.note || "") + "</p>" +
-      '<div class="trainer-layout">' +
-      '<div class="trainer-table-wrap"><table class="data"><thead><tr>' +
-      "<th>Name</th><th>Type</th><th>Model</th><th>Cost</th><th>Time</th><th></th>" +
-      "</tr></thead><tbody></tbody></table></div>" +
-      '<aside class="trainer-side" hidden><div class="trainer-side-body"></div></aside>' +
-      "</div>" +
-      '<dialog class="trainer-dialog"><form method="dialog" class="stack">' +
-      "<h2>Approve spend</h2>" +
-      '<p class="estimate"></p>' +
-      "<p class=\"muted\">This is a planning estimate, not a quote. Approve moves the run from pending_approval to queued.</p>" +
-      '<div class="row">' +
-      '<button value="cancel" class="sm">Cancel</button>' +
-      '<button value="ok" class="primary">Approve</button>' +
-      "</div></form></dialog>";
-    const tbody = wrap.querySelector("tbody");
-    const side = wrap.querySelector(".trainer-side");
-    const sideBody = wrap.querySelector(".trainer-side-body");
-    const dialog = wrap.querySelector("dialog");
-    const estimateEl = wrap.querySelector(".estimate");
+    while (host.firstChild) host.removeChild(host.firstChild);
+    const wrap = el("div", { className: "trainer-preview" });
+    wrap.appendChild(el("p", { className: "muted", text: data.note || "" }));
+    const layout = el("div", { className: "trainer-layout" });
+    const tableWrap = el("div", { className: "trainer-table-wrap" });
+    const table = el("table", { className: "data" });
+    const thead = el("thead");
+    const hr = el("tr");
+    ["Name", "Type", "Model", "Cost", "Time", ""].forEach(function (label) {
+      hr.appendChild(el("th", { text: label }));
+    });
+    thead.appendChild(hr);
+    table.appendChild(thead);
+    const tbody = el("tbody");
+    table.appendChild(tbody);
+    tableWrap.appendChild(table);
+    const side = el("aside", { className: "trainer-side", hidden: true });
+    const sideBody = el("div", { className: "trainer-side-body" });
+    side.appendChild(sideBody);
+    layout.appendChild(tableWrap);
+    layout.appendChild(side);
+    wrap.appendChild(layout);
+
+    const dialog = el("dialog", { className: "trainer-dialog" });
+    const form = el("form", { method: "dialog", className: "stack" });
+    form.appendChild(el("h2", { text: "Approve spend" }));
+    const estimateEl = el("p", { className: "estimate" });
+    form.appendChild(estimateEl);
+    form.appendChild(el("p", { className: "muted", text: "This is a planning estimate, not a quote. Approve moves the run from pending_approval to queued." }));
+    const buttons = el("div", { className: "row" });
+    buttons.appendChild(el("button", { value: "cancel", className: "sm", text: "Cancel" }));
+    buttons.appendChild(el("button", { value: "ok", className: "primary", text: "Approve" }));
+    form.appendChild(buttons);
+    dialog.appendChild(form);
+    wrap.appendChild(dialog);
+
     let pendingId = "";
 
     function showSide(run) {
       side.hidden = false;
+      while (sideBody.firstChild) sideBody.removeChild(sideBody.firstChild);
       const est = run.estimate || {};
-      sideBody.innerHTML =
-        "<h3>" + (run.name || run.id) + "</h3>" +
-        "<dl>" +
-        "<dt>Type</dt><dd>" + (run.type || "") + "</dd>" +
-        "<dt>Base model</dt><dd>" + (run.baseModel || "") + "</dd>" +
-        "<dt>Dataset</dt><dd>" + (run.datasetId || "") + "</dd>" +
-        "<dt>Estimate</dt><dd>" + fmtUsd(est.costUsd ?? run.estimateCostUsd) + " · " + fmtSec(est.seconds ?? run.estimateSeconds) + "</dd>" +
-        "<dt>Note</dt><dd>" + (est.note || "") + "</dd>" +
-        "</dl>" +
-        '<button type="button" class="primary approve-btn">Approve spend</button>';
-      sideBody.querySelector(".approve-btn").onclick = function () { openDialog(run); };
+      sideBody.appendChild(el("h3", { text: run.name || run.id || "" }));
+      const dl = el("dl");
+      dtPair(dl, "Type", run.type || "");
+      dtPair(dl, "Base model", run.baseModel || "");
+      dtPair(dl, "Dataset", run.datasetId || "");
+      dtPair(dl, "Estimate", fmtUsd(est.costUsd ?? run.estimateCostUsd) + " · " + fmtSec(est.seconds ?? run.estimateSeconds));
+      dtPair(dl, "Note", est.note || "");
+      sideBody.appendChild(dl);
+      const btn = el("button", { type: "button", className: "primary approve-btn", text: "Approve spend" });
+      btn.onclick = function () { openDialog(run); };
+      sideBody.appendChild(btn);
     }
 
     function openDialog(run) {
@@ -104,18 +139,26 @@
     });
 
     if (!runs.length) {
-      tbody.innerHTML = '<tr><td colspan="6" class="empty">No runs waiting for approval.</td></tr>';
+      const tr = el("tr");
+      const td = el("td", { className: "empty", text: "No runs waiting for approval." });
+      td.colSpan = 6;
+      tr.appendChild(td);
+      tbody.appendChild(tr);
     } else {
       runs.forEach(function (run) {
-        const tr = document.createElement("tr");
+        const tr = el("tr");
         const est = run.estimate || {};
-        tr.innerHTML =
-          "<td><strong>" + (run.name || run.id) + "</strong></td>" +
-          "<td>" + (run.type || "") + "</td>" +
-          "<td>" + (run.baseModel || "") + "</td>" +
-          "<td>" + fmtUsd(est.costUsd ?? run.estimateCostUsd) + "</td>" +
-          "<td>" + fmtSec(est.seconds ?? run.estimateSeconds) + "</td>" +
-          '<td><button type="button" class="sm">Approve</button></td>';
+        const nameTd = el("td");
+        nameTd.appendChild(el("strong", { text: run.name || run.id || "" }));
+        tr.appendChild(nameTd);
+        tr.appendChild(el("td", { text: run.type || "" }));
+        tr.appendChild(el("td", { text: run.baseModel || "" }));
+        tr.appendChild(el("td", { text: fmtUsd(est.costUsd ?? run.estimateCostUsd) }));
+        tr.appendChild(el("td", { text: fmtSec(est.seconds ?? run.estimateSeconds) }));
+        const tdBtn = el("td");
+        const btn = el("button", { type: "button", className: "sm", text: "Approve" });
+        tdBtn.appendChild(btn);
+        tr.appendChild(tdBtn);
         tr.addEventListener("click", function (ev) {
           if (ev.target.tagName === "BUTTON") {
             ev.stopPropagation();

@@ -57,6 +57,7 @@ func (m *Module) Name() string { return "trainer" }
 func (m *Module) Actions() map[string]ports.ActionHandler {
 	return map[string]ports.ActionHandler{
 		"import_jsonl":     m.handleImportJSONL,
+		"datasets.publish": m.handleDatasetsPublish,
 		"runs.create":      m.handleRunCreate,
 		"runs.approve":     m.handleRunApprove,
 		"runs.reject":      m.handleRunReject,
@@ -76,13 +77,14 @@ func (m *Module) Actions() map[string]ports.ActionHandler {
 func (m *Module) ActionCapabilities() map[string]domain.Capability {
 	return map[string]domain.Capability{
 		"import_jsonl":     domain.CapRecordsWrite,
+		"datasets.publish": domain.CapRecordsWrite,
 		"runs.create":      domain.CapRecordsWrite,
-		"runs.approve":     domain.CapRecordsWrite,
-		"runs.reject":      domain.CapRecordsWrite,
+		"runs.approve":     CapApprove,
+		"runs.reject":      CapApprove,
 		"runs.cancel":      domain.CapRecordsWrite,
 		"runs.claim":       domain.CapRecordsWrite,
 		"runs.report":      domain.CapRecordsWrite,
-		"models.promote":   domain.CapRecordsWrite,
+		"models.promote":   CapApprove,
 		"exports.create":   domain.CapRecordsWrite,
 		"bundles.create":   domain.CapRecordsWrite,
 		"eval.score":       domain.CapRecordsWrite,
@@ -95,14 +97,15 @@ func (m *Module) ActionCapabilities() map[string]domain.Capability {
 func (m *Module) MCPTools() []ports.MCPToolSpec {
 	return []ports.MCPToolSpec{
 		{Name: "trainer.import_jsonl", Description: "Import JSONL records into a training dataset with provenance validation", RequiredCap: domain.CapRecordsWrite, Action: "trainer.import_jsonl"},
+		{Name: "trainer.datasets.publish", Description: "Freeze an immutable dataset version with a SHA-256 manifest", RequiredCap: domain.CapRecordsWrite, Action: "trainer.datasets.publish"},
 		{Name: "trainer.runs.create", Description: "Create a training run in pending_approval with a cost and time estimate", RequiredCap: domain.CapRecordsWrite, Action: "trainer.runs.create"},
-		{Name: "trainer.runs.approve", Description: "Approve a pending run so the worker may claim it (queued)", RequiredCap: domain.CapRecordsWrite, Action: "trainer.runs.approve"},
-		{Name: "trainer.runs.reject", Description: "Reject a pending run", RequiredCap: domain.CapRecordsWrite, Action: "trainer.runs.reject"},
+		{Name: "trainer.runs.approve", Description: "Owner-only: approve a pending run so the worker may claim it (queued)", RequiredCap: CapApprove, Action: "trainer.runs.approve"},
+		{Name: "trainer.runs.reject", Description: "Owner-only: reject a pending run", RequiredCap: CapApprove, Action: "trainer.runs.reject"},
 		{Name: "trainer.runs.cancel", Description: "Cancel a pending or queued run", RequiredCap: domain.CapRecordsWrite, Action: "trainer.runs.cancel"},
 		{Name: "trainer.runs.claim", Description: "Worker: claim the next queued run", RequiredCap: domain.CapRecordsWrite, Action: "trainer.runs.claim"},
 		{Name: "trainer.runs.report", Description: "Worker: report status and metrics for a running job", RequiredCap: domain.CapRecordsWrite, Action: "trainer.runs.report"},
 		{Name: "trainer.runs.next_queued", Description: "List the next queued run without claiming it", RequiredCap: domain.CapRecordsRead, Action: "trainer.runs.next_queued"},
-		{Name: "trainer.models.promote", Description: "Promote a trained model into the registry after eval", RequiredCap: domain.CapRecordsWrite, Action: "trainer.models.promote"},
+		{Name: "trainer.models.promote", Description: "Owner-only: promote a trained model into the registry after eval", RequiredCap: CapApprove, Action: "trainer.models.promote"},
 		{Name: "trainer.exports.create", Description: "Register a GGUF Q8_0 export for a model", RequiredCap: domain.CapRecordsWrite, Action: "trainer.exports.create"},
 		{Name: "trainer.bundles.create", Description: "Create a bundle of weights, datasets, eval suite, recipe and harness", RequiredCap: domain.CapRecordsWrite, Action: "trainer.bundles.create"},
 		{Name: "trainer.eval.score", Description: "Score an eval case with the configured judge (stub or GigaChat)", RequiredCap: domain.CapRecordsWrite, Action: "trainer.eval.score"},

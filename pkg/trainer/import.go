@@ -13,13 +13,17 @@ import (
 	"github.com/fastygo/server/pkg/ports"
 )
 
+const defaultSplit = SplitTrain
+
 // ImportReport is the two-stage validation report (Together-style: human-readable reasons).
 type ImportReport struct {
-	DatasetID string         `json:"datasetId"`
-	Accepted  int            `json:"accepted"`
-	Rejected  int            `json:"rejected"`
-	Issues    []record.Issue `json:"issues,omitempty"`
-	ItemIDs   []string       `json:"itemIds,omitempty"`
+	DatasetID   string         `json:"datasetId"`
+	Accepted    int            `json:"accepted"`
+	Rejected    int            `json:"rejected"`
+	Issues      []record.Issue `json:"issues,omitempty"`
+	ItemIDs     []string       `json:"itemIds,omitempty"`
+	VersionID   string         `json:"versionId,omitempty"`
+	VersionHash string         `json:"versionHash,omitempty"`
 }
 
 func (m *Module) handleImportJSONL(ctx context.Context, req ports.ActionRequest) (any, error) {
@@ -57,11 +61,27 @@ func (m *Module) handleImportJSONL(ctx context.Context, req ports.ActionRequest)
 		}
 	}
 
+	existing, err := m.queryAll(ctx, req.Principal, req.DatasetID, ColDatasetItems, map[string]string{"datasetId": dsID})
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	for _, rec := range existing {
+		if id := asString(rec.Data["recordId"]); id != "" {
+			seen[id] = true
+		}
+	}
+
 	report := ImportReport{DatasetID: dsID}
 	scanner := bufio.NewScanner(bytes.NewReader([]byte(in.JSONL)))
 	scanner.Buffer(make([]byte, 0, 64*1024), 4<<20)
 	lineNo := 0
-	var accepted []record.Record
+	type pending struct {
+		line int
+		rec  record.Record
+	}
+	var accepted []pending
+	batchSeen := map[string]bool{}
 	for scanner.Scan() {
 		lineNo++
 		line := bytes.TrimSpace(scanner.Bytes())
@@ -79,19 +99,32 @@ func (m *Module) handleImportJSONL(ctx context.Context, req ports.ActionRequest)
 			report.Issues = append(report.Issues, record.Issue{Line: lineNo, ID: rec.ID, Reason: err.Error()})
 			continue
 		}
-		accepted = append(accepted, rec)
+		if seen[rec.ID] || batchSeen[rec.ID] {
+			report.Rejected++
+			report.Issues = append(report.Issues, record.Issue{Line: lineNo, ID: rec.ID, Reason: "duplicate record id in dataset"})
+			continue
+		}
+		batchSeen[rec.ID] = true
+		accepted = append(accepted, pending{line: lineNo, rec: rec})
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, fmt.Errorf("%w: failed to read JSONL: %v", domain.ErrValidation, err)
 	}
 
-	for _, rec := range accepted {
-		id := rec.ID
+	for _, item := range accepted {
+		rec := item.rec
+		if rec.Split == "" {
+			rec.Split = defaultSplit
+		}
 		data := itemData(dsID, rec)
-		created, err := m.svc.CreateRecord(ctx, req.Principal, req.DatasetID, ColDatasetItems, id, data)
+		created, err := m.svc.CreateRecord(ctx, req.Principal, req.DatasetID, ColDatasetItems, rec.ID, data)
 		if err != nil {
 			report.Rejected++
-			report.Issues = append(report.Issues, record.Issue{Line: 0, ID: rec.ID, Reason: err.Error()})
+			reason := err.Error()
+			if strings.Contains(strings.ToLower(reason), "duplicate") || strings.Contains(strings.ToLower(reason), "already exists") {
+				reason = "duplicate record id in dataset"
+			}
+			report.Issues = append(report.Issues, record.Issue{Line: item.line, ID: rec.ID, Reason: reason})
 			continue
 		}
 		report.Accepted++
@@ -99,11 +132,12 @@ func (m *Module) handleImportJSONL(ctx context.Context, req ports.ActionRequest)
 	}
 
 	if report.Accepted > 0 {
-		ds, err := m.svc.GetRecord(ctx, req.Principal, req.DatasetID, ColDatasets, dsID)
-		if err == nil {
-			count := asInt64(ds.Data["itemCount"]) + int64(report.Accepted)
-			_, _ = m.svc.PatchRecord(ctx, req.Principal, req.DatasetID, ColDatasets, dsID, map[string]any{"itemCount": count}, ds.Version)
+		ver, err := m.publishDatasetVersion(ctx, req.Principal, req.DatasetID, dsID)
+		if err != nil {
+			return nil, fmt.Errorf("publish dataset version: %w", err)
 		}
+		report.VersionID = ver.ID
+		report.VersionHash = asString(ver.Data["hash"])
 	}
 	return report, nil
 }
@@ -141,9 +175,11 @@ func itemData(datasetID string, rec record.Record) map[string]any {
 	if rec.ProductArea != "" {
 		data["productArea"] = rec.ProductArea
 	}
-	if rec.Split != "" {
-		data["split"] = rec.Split
+	split := rec.Split
+	if split == "" {
+		split = defaultSplit
 	}
+	data["split"] = split
 	if rec.Review != nil {
 		var review struct {
 			Status string `json:"status"`

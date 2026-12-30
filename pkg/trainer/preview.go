@@ -23,15 +23,16 @@ func (m *Module) handlePreview(ctx context.Context, req ports.ActionRequest) (an
 		recipe := recipeFromData(rec.Data["recipe"])
 		est := EstimateRecipe(recipe, itemCount)
 		runs = append(runs, map[string]any{
-			"id":              rec.ID,
-			"name":            rec.Data["name"],
-			"type":            rec.Data["type"],
-			"baseModel":       rec.Data["baseModel"],
-			"datasetId":       rec.Data["datasetId"],
-			"status":          rec.Data["status"],
-			"estimateCostUsd": rec.Data["estimateCostUsd"],
-			"estimateSeconds": rec.Data["estimateSeconds"],
-			"estimate":        est,
+			"id":               rec.ID,
+			"name":             rec.Data["name"],
+			"type":             rec.Data["type"],
+			"baseModel":        rec.Data["baseModel"],
+			"datasetId":        rec.Data["datasetId"],
+			"datasetVersionId": rec.Data["datasetVersionId"],
+			"status":           rec.Data["status"],
+			"estimateCostUsd":  rec.Data["estimateCostUsd"],
+			"estimateSeconds":  rec.Data["estimateSeconds"],
+			"estimate":         est,
 		})
 	}
 	return map[string]any{

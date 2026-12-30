@@ -22,8 +22,11 @@ Fail closed: a timeout is an error, not a partial write. Actions use optimistic 
 | Validated JSONL import (provenance pass, sqlite) | >= 1 000 records / second for a 10k-line file |
 | Rejected frontier rows | Same order of magnitude; every rejection has a human-readable issue |
 
-Import is two-stage: validate the whole buffer, then write accepted rows. Do not write a
-partial dataset when the payload is malformed JSON.
+Import is two-stage: validate the whole buffer (provenance, consent purpose `llm_training`,
+anonymization not `none`, review `approved`, unique record id), then write accepted rows and
+publish an immutable dataset version (SHA-256 manifest). Do not write a partial dataset when
+the payload is malformed JSON. A run binds to a published version; `trainCount == 0` fails
+create rather than training on dummy rows.
 
 ## Run state transitions
 
@@ -36,6 +39,13 @@ partial dataset when the payload is malformed JSON.
 | Promote | Blocked until `eval.arena` passes the threshold (default 0.7) on holdout + unseen |
 
 Create never skips `pending_approval`. A $0 CPU smoke run still needs explicit approve.
+`trainer.runs.approve`, `trainer.runs.reject`, and `trainer.models.promote` require the
+owner-only capability (`schema.write` / RoleAdmin). An MCP agent with RoleWrite can create
+and preview but cannot approve its own run.
+
+Production HTTP is fail-closed: OfflinePrincipal is only enabled when `LLMTRAINER_ENV=dev`
+and `LLMTRAINER_OFFLINE` is not `0`. `serve` without `LLMTRAINER_OWNER_TOKEN` in production
+does not listen. Worker report and claim use a bearer token outside the lab.
 
 ## Availability (process)
 

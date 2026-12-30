@@ -11,6 +11,7 @@ import (
 func (m *Module) Bind(model entity.Model) (ports.ModuleBinding, error) {
 	r := model.Require("llm-trainer")
 	r.Collection(ColDatasets).Collection(ColDatasetItems).
+		Collection(ColDatasetVersions).
 		Collection(ColEvalSuites).Collection(ColEvalCases).
 		Collection(ColExperiments).Collection(ColScores).
 		Collection(ColRuns).Collection(ColModels).
@@ -27,6 +28,7 @@ func (m *Module) Bind(model entity.Model) (ports.ModuleBinding, error) {
 	return ports.ModuleBinding{
 		Guards: []ports.WriteGuard{
 			{Collection: ColDatasetItems, Managed: true},
+			{Collection: ColDatasetVersions, Managed: true},
 			{Collection: ColRuns, Managed: true},
 			{Collection: ColModels, Managed: true},
 			{Collection: ColExports, Managed: true},
@@ -34,7 +36,9 @@ func (m *Module) Bind(model entity.Model) (ports.ModuleBinding, error) {
 		},
 		Indexes: []domain.IndexSpec{
 			domain.FieldIndex(ColDatasetItems, "datasetId"),
+			domain.FieldIndex(ColDatasetItems, "recordId"),
 			domain.FieldIndex(ColDatasetItems, "type"),
+			domain.FieldIndex(ColDatasetVersions, "datasetId"),
 			domain.FieldIndex(ColRuns, "status"),
 			domain.FieldIndex(ColRuns, "datasetId"),
 			domain.FieldIndex(ColEvalCases, "suiteId"),

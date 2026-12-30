@@ -8,10 +8,12 @@ import (
 	"github.com/fastygo/llm-trainer/pkg/trainer"
 )
 
-const fourTypes = `{"id":"c1","schema_version":"1.0","type":"conversation","messages":[{"role":"user","content":"Hi"},{"role":"assistant","content":"Hello","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]}}
-{"id":"f1","schema_version":"1.0","type":"feedback","messages":[{"role":"user","content":"Price?"},{"role":"assistant","content":"Unknown","generator":"godudy-rag"}],"signal":{"kind":"thumbs_down","strength":"medium"},"provenance":{"turns":[{"message_index":1,"target":"messages","model":"godudy-rag","provider":"local","license":"owner","training_allowed":true}]}}
-{"id":"s1","schema_version":"1.0","type":"sft","messages":[{"role":"user","content":"What is YSELF?"},{"role":"assistant","content":"A personal page, not a social network.","generator":"GigaChat/GigaChat-4-708B-A41"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"GigaChat/GigaChat-4-708B-A41","provider":"cloud_ru","license":"MIT","training_allowed":true}]},"split":"train"}
-{"id":"d1","schema_version":"1.0","type":"dpo","messages":[{"role":"user","content":"Can I withdraw training data?"}],"chosen":[{"role":"assistant","content":"Future data stops; already transferred data stays.","generator":"human_edit"}],"rejected":[{"role":"assistant","content":"Yes, delete everything now.","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":0,"target":"chosen","model":"human_edit","provider":"local","license":"user-content","training_allowed":true},{"message_index":0,"target":"rejected","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]}}
+const gates = `,"consent":{"purposes":["llm_training"]},"anonymization":{"status":"redacted"},"review":{"status":"approved"},"split":"train"`
+
+const fourTypes = `{"id":"c1","schema_version":"1.0","type":"conversation","messages":[{"role":"user","content":"Hi"},{"role":"assistant","content":"Hello","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]}` + gates + `}
+{"id":"f1","schema_version":"1.0","type":"feedback","messages":[{"role":"user","content":"Price?"},{"role":"assistant","content":"Unknown","generator":"godudy-rag"}],"signal":{"kind":"thumbs_down","strength":"medium"},"provenance":{"turns":[{"message_index":1,"target":"messages","model":"godudy-rag","provider":"local","license":"owner","training_allowed":true}]}` + gates + `}
+{"id":"s1","schema_version":"1.0","type":"sft","messages":[{"role":"user","content":"What is YSELF?"},{"role":"assistant","content":"A personal page, not a social network.","generator":"GigaChat/GigaChat-4-708B-A41"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"GigaChat/GigaChat-4-708B-A41","provider":"cloud_ru","license":"MIT","training_allowed":true}]}` + gates + `}
+{"id":"d1","schema_version":"1.0","type":"dpo","messages":[{"role":"user","content":"Can I withdraw training data?"}],"chosen":[{"role":"assistant","content":"Future data stops; already transferred data stays.","generator":"human_edit"}],"rejected":[{"role":"assistant","content":"Yes, delete everything now.","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":0,"target":"chosen","model":"human_edit","provider":"local","license":"user-content","training_allowed":true},{"message_index":0,"target":"rejected","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]}` + gates + `}
 `
 
 func TestImportFourTypesAndRejectFrontier(t *testing.T) {
@@ -68,5 +70,70 @@ func TestImportFourTypesAndRejectFrontier(t *testing.T) {
 	}
 	if len(items) != 4 {
 		t.Fatalf("frontier rows must not be stored, got %d items", len(items))
+	}
+}
+
+func TestImportRejectsConsentReviewAndDuplicates(t *testing.T) {
+	svc, _, admin := setup(t)
+	ctx := context.Background()
+
+	bad := `{"id":"x1","schema_version":"1.0","type":"sft","messages":[{"role":"user","content":"Q"},{"role":"assistant","content":"A","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]},"consent":{"purposes":["marketing"]},"anonymization":{"status":"none"},"review":{"status":"pending"}}
+{"id":"c1","schema_version":"1.0","type":"conversation","messages":[{"role":"user","content":"Hi"},{"role":"assistant","content":"Hello","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]}` + gates + `}
+{"id":"c1","schema_version":"1.0","type":"conversation","messages":[{"role":"user","content":"Hi"},{"role":"assistant","content":"Hello","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]}` + gates + `}
+`
+	out, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.import_jsonl", mustJSON(t, map[string]any{
+		"datasetId": "ds-dup", "createDataset": true, "jsonl": bad,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep := out.(trainer.ImportReport)
+	if rep.Accepted != 1 || rep.Rejected != 2 {
+		t.Fatalf("want 1 accepted 2 rejected, got %+v", rep)
+	}
+	joined := ""
+	for _, iss := range rep.Issues {
+		joined += iss.Reason + " "
+	}
+	if !strings.Contains(joined, "duplicate record id") {
+		t.Errorf("expected duplicate reason, got %q", joined)
+	}
+
+	again, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.import_jsonl", mustJSON(t, map[string]any{
+		"datasetId": "ds-dup", "jsonl": `{"id":"c1","schema_version":"1.0","type":"conversation","messages":[{"role":"user","content":"Hi"},{"role":"assistant","content":"Hello","generator":"Qwen/Qwen3-1.7B"}],"provenance":{"turns":[{"message_index":1,"target":"messages","model":"Qwen/Qwen3-1.7B","provider":"local","license":"Apache-2.0","training_allowed":true}]}` + gates + `}`,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep = again.(trainer.ImportReport)
+	if rep.Accepted != 0 || rep.Rejected != 1 {
+		t.Fatalf("re-import of same id must reject: %+v", rep)
+	}
+}
+
+func TestImportPublishesImmutableVersion(t *testing.T) {
+	svc, _, admin := setup(t)
+	ctx := context.Background()
+	out, err := svc.ExecuteAction(ctx, admin, testServerDataset, "trainer.import_jsonl", mustJSON(t, map[string]any{
+		"datasetId": "ds1", "createDataset": true, "jsonl": fourTypes,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep := out.(trainer.ImportReport)
+	if rep.VersionID == "" || rep.VersionHash == "" {
+		t.Fatalf("import must publish a version: %+v", rep)
+	}
+	ver, err := svc.GetRecord(ctx, admin, testServerDataset, trainer.ColDatasetVersions, rep.VersionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asInt := ver.Data["trainCount"]; asInt == nil || asInt == 0 || asInt == int64(0) {
+		t.Fatalf("trainCount: %v", ver.Data["trainCount"])
+	}
+	if _, err := svc.CreateRecord(ctx, admin, testServerDataset, trainer.ColDatasetVersions, "", map[string]any{
+		"datasetId": "ds1", "version": "v99", "hash": "x", "manifest": map[string]any{},
+	}); err == nil {
+		t.Fatal("generic create on managed dataset_versions must fail")
 	}
 }
