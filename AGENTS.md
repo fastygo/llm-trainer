@@ -1,42 +1,70 @@
 # AGENTS.md
 
-LLM Trainer: a domain module plus starter binary on fastygo/server (Entity v3, REST, MCP, jobs)
+How agents work in this repository. Read this file before changing code.
+
+LLM Trainer is a domain module plus starter binary on fastygo/server (Entity v3, REST, MCP, jobs)
 and fastygo/core (admin panel, schema-driven resources). It is not a reimplementation of either.
 
 Dependency direction: `fastygo/server` <- `fastygo/core` <- LLM Trainer (starter + `pkg/trainer`).
-
-## Rules
-
-- English only in the repository (code, comments, commits, docs, tests).
-- Never commit secrets, API keys, or `data/`.
-- No outbound telemetry.
-- Read `docs/adr/` before changing architecture.
-- Domain logic lives in `pkg/`. The starter in `internal/app` and `cmd/llm-trainer` only wires
-  stores, mounts, REST/MCP, and an optional panel.
-- Spending actions (starting a Run) always require an explicit approve call. A run is created as
-  `pending_approval` and moves to `queued` only after approval.
-- Frontier-model answers (Claude, GPT/OpenAI API, Gemini, Grok) must never enter a dataset.
-  Enforce this in import and keep the tests that prove it.
 
 ## Commands
 
 ```sh
 go vet ./...
-go test ./...
+go test ./... -count=1
 go build -o llm-trainer ./cmd/llm-trainer
-LLMTRAINER_ENV=dev ./llm-trainer serve
+bun install && bun run build:ui          # embeds the fastygo/core Svelte panel into cmd/llm-trainer/dist
+bash scripts/check-core-pins.sh          # package.json git SHA vs go.mod 12-char pin
+bash scripts/check-english.sh
+bash scripts/smoke.sh                    # install, import, approve, stub worker
 python3 -m unittest discover -s worker/tests -v
+LLMTRAINER_ENV=dev LLMTRAINER_OFFLINE=1 ./llm-trainer serve
 ```
+
+Panel: http://127.0.0.1:8080/admin (dev login `admin` / `admin@123`).
+Training console (sheet menu, side panel, approve-spend dialog): http://127.0.0.1:8080/ and `/console`.
+
+## Rules
+
+- English only in the repository (code, comments, commits, docs, tests, UI copy). `scripts/check-english.sh` fails on Cyrillic.
+- Never commit secrets, API keys, or `data/`.
+- No outbound telemetry.
+- Read `docs/adr/` and `docs/slo.md` before changing architecture or adding a hot path.
+- DRY, KISS, SOLID. Prefer a vertical slice over a shared kitchen-sink helper. OOP only where it fits Go (small interfaces, no struct hierarchies).
+- TDD: tests first for new behavior. A failing test lands in the same change as the implementation.
+- Domain logic lives in `pkg/`. The starter in `internal/app` and `cmd/llm-trainer` only wires stores, mounts, REST/MCP, and the panel.
+- API-first: every feature lands in REST + MCP before UI. The UI calls the same actions.
+- UI: mobile-first, mobile sheet (drawer) menu, system / dark / light, skins Sky / Minimal / Grafite. Reuse `@fastygo/core-tokens` from fastygo/core; do not fork the token package.
+
+### Frontier-provenance (hard rule)
+
+Frontier-model answers (Claude, GPT/OpenAI API, Gemini, Grok) must never enter a dataset.
+Enforce this in import and keep the tests that prove it (`testdata/forbidden.jsonl`, `pkg/provenance`).
+Allow-list: `gigachat-4-708b`, `godudy` / `godudy-rag`, `human`, `deepseek`, `mistral`, `gpt-oss`, `qwen`.
+
+### Spend-approval (hard rule)
+
+Spending actions (starting a Run) always require an explicit approve call. A run is created as
+`pending_approval` with a cost/time estimate (planning figure, not a quote) and moves to `queued`
+only after `trainer.runs.approve`. The worker claims `queued` runs under an exclusive lease.
+Never auto-queue GPU work from create, import, or a UI shortcut.
 
 ## Layout
 
-- `cmd/llm-trainer`: binary and embedded `dist/` (minimal console in milestone 1).
-- `internal/app`: store open, module mount, seed, HTTP host, console commands.
+- `cmd/llm-trainer`: binary and embedded `dist/` (core Svelte panel + `console.html`).
+- `internal/app`: store open, module mount, seed, HTTP host, panel plugins, console commands.
 - `pkg/schema`: Entity v3 model for the trainer collections.
-- `pkg/trainer`: domain module (import, run approval, claim, report, promote, export, bundle, eval).
+- `pkg/trainer`: domain module, one file (or file pair + `_test.go`) per vertical slice.
 - `pkg/record`: JSONL record types (`conversation`, `feedback`, `sft`, `dpo`).
 - `pkg/provenance`: allow-list and frontier-model filter.
 - `pkg/judge`: eval judge interface, deterministic stub, GigaChat-4-708B client.
 - `worker/`: Python training worker (HF TRL LoRA, GGUF Q8_0 export, CPU smoke recipe).
-- `design/modules/trainer/`: module manifest and navigation vocabulary.
-- `docs/adr/`: architecture decisions.
+- `web/`: overlay and console sources copied into `dist/` by `bun run build:ui`.
+- `design/modules/trainer/`: module manifest, entity mirror, navigation vocabulary.
+- `docs/adr/`, `docs/slo.md`: architecture and service objectives.
+- `.cursor/skills/`: add-a-slice, run-smoke, release-check.
+
+## Vertical slices
+
+Each new feature is its own slice: handler + schema fields + service + tests + UI screen
+(schema-driven list/detail and/or console view). See `.cursor/skills/add-a-slice/SKILL.md`.

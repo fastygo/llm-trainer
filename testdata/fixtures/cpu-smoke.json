@@ -1,0 +1,26 @@
+{
+  "name": "tiny-random-Qwen2-LoRA-CPU",
+  "recipe": {
+    "preset": "smoke",
+    "baseModel": "hf-internal-testing/tiny-random-Qwen2ForCausalLM",
+    "method": "lora",
+    "loraR": 4,
+    "loraAlpha": 8,
+    "epochs": 1,
+    "maxSteps": 3,
+    "batchSize": 1,
+    "learningRate": 0.0002,
+    "maxSeqLen": 64,
+    "precision": "fp32",
+    "device": "cpu",
+    "stub": false
+  },
+  "expected": {
+    "stub": false,
+    "quant": "gguf_q8_0",
+    "artifactExists": true,
+    "keys": ["loss", "steps", "artifactPath", "quant"]
+  },
+  "recorded": null,
+  "notes": "PR CI uses LLMTRAINER_STUB=1. Record a real pass locally per docs/cpu-smoke.md, then set recorded to the worker metrics object."
+}

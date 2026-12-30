@@ -21,7 +21,7 @@ import (
 	"github.com/fastygo/server/pkg/store/factory"
 )
 
-const Version = "0.1.0-dev"
+const Version = "0.2.0-dev"
 
 // Runtime holds opened stores and handlers.
 type Runtime struct {
@@ -94,6 +94,7 @@ func OpenStores(ctx context.Context) (*Runtime, error) {
 		j = judge.NewGigaChat()
 	}
 	mod := trainer.NewModule(svc, j)
+	mod.SetBundleRoot(filepath.Join(dataDir, "bundles"))
 	if err := svc.RegisterModule(mod); err != nil {
 		st.Close()
 		return nil, err

@@ -1,0 +1,13 @@
+{
+  "id": "training-preview",
+  "title": "Training preview",
+  "collection": "runs",
+  "layout": "table-detail",
+  "mobile": "sheet",
+  "actions": ["trainer.preview", "trainer.runs.create", "trainer.runs.approve"],
+  "dialog": {
+    "id": "approve-spend",
+    "fields": ["estimateCostUsd", "estimateSeconds", "baseModel", "type"],
+    "note": "Planning estimate, not a quote. Approve moves pending_approval to queued."
+  }
+}

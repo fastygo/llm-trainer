@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>LLM Trainer</title>
+    <!-- Skins Sky / Minimal / Grafite match @fastygo/core-tokens. The Svelte panel at /admin loads the package; this console uses the same CSS variables. -->
+    <script nonce="__CSP_NONCE__">
+      (function () {
+        try {
+          var t = localStorage.getItem("adminity.theme") || "system";
+          var dark = t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+          document.documentElement.classList.toggle("dark", dark);
+          document.documentElement.dataset.skin = localStorage.getItem("adminity.skin") || "sky";
+        } catch (e) {}
+      })();
+    </script>
+    <style>
+      :root, [data-skin="sky"] {
+        --background: oklch(0.985 0.006 240); --foreground: oklch(0.21 0.012 240);
+        --card: oklch(1 0 0); --muted: oklch(0.955 0.012 240); --muted-foreground: oklch(0.44 0.012 240);
+        --primary: oklch(0.49 0.105 240); --primary-foreground: oklch(1 0 0);
+        --border: oklch(0.89 0.012 240); --radius: 0.5rem; --sidebar: oklch(0.97 0.012 240);
+      }
+      :root.dark, [data-skin="sky"].dark, .dark [data-skin="sky"] {
+        --background: oklch(0.17 0.012 240); --foreground: oklch(0.95 0.005 240);
+        --card: oklch(0.21 0.012 240); --muted: oklch(0.26 0.012 240); --muted-foreground: oklch(0.75 0.006 240);
+        --primary: oklch(0.78 0.13 230); --primary-foreground: oklch(0.16 0.025 240);
+        --border: oklch(0.32 0.012 240); --sidebar: oklch(0.15 0.012 240);
+      }
+      [data-skin="minimal"] {
+        --background: oklch(0.99 0 0); --foreground: oklch(0.2 0 0);
+        --card: oklch(1 0 0); --muted: oklch(0.96 0 0); --muted-foreground: oklch(0.45 0 0);
+        --primary: oklch(0.25 0 0); --primary-foreground: oklch(0.99 0 0);
+        --border: oklch(0.9 0 0); --sidebar: oklch(0.97 0 0);
+      }
+      .dark [data-skin="minimal"], [data-skin="minimal"].dark {
+        --background: oklch(0.16 0 0); --foreground: oklch(0.95 0 0);
+        --card: oklch(0.2 0 0); --muted: oklch(0.26 0 0); --muted-foreground: oklch(0.72 0 0);
+        --primary: oklch(0.92 0 0); --primary-foreground: oklch(0.16 0 0);
+        --border: oklch(0.32 0 0); --sidebar: oklch(0.14 0 0);
+      }
+      [data-skin="grafite"] {
+        --background: oklch(0.97 0.004 80); --foreground: oklch(0.22 0.01 80);
+        --card: oklch(0.99 0.002 80); --muted: oklch(0.94 0.006 80); --muted-foreground: oklch(0.45 0.01 80);
+        --primary: oklch(0.38 0.02 80); --primary-foreground: oklch(0.98 0.002 80);
+        --border: oklch(0.88 0.01 80); --sidebar: oklch(0.95 0.006 80);
+      }
+      .dark [data-skin="grafite"], [data-skin="grafite"].dark {
+        --background: oklch(0.18 0.008 80); --foreground: oklch(0.94 0.01 80);
+        --card: oklch(0.22 0.01 80); --muted: oklch(0.28 0.01 80); --muted-foreground: oklch(0.74 0.01 80);
+        --primary: oklch(0.82 0.02 80); --primary-foreground: oklch(0.16 0.01 80);
+        --border: oklch(0.34 0.01 80); --sidebar: oklch(0.15 0.008 80);
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; background: var(--background); color: var(--foreground); }
+      header { display: flex; gap: 12px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--card); position: sticky; top: 0; z-index: 4; }
+      header strong { font-size: 16px; }
+      header .grow { flex: 1; }
+      header a { color: inherit; }
+      .icon-btn { background: none; border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; color: inherit; cursor: pointer; }
+      .layout { display: flex; min-height: calc(100vh - 53px); }
+      nav { width: 220px; padding: 12px; border-right: 1px solid var(--border); background: var(--sidebar); }
+      nav button { display: block; width: 100%; text-align: left; background: none; border: 0; color: inherit; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+      nav button.active, nav button:hover { background: var(--muted); }
+      nav .group { color: var(--muted-foreground); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; margin: 12px 4px 4px; }
+      .workspace { flex: 1; display: flex; min-width: 0; }
+      section { flex: 1; padding: 16px; overflow: auto; min-width: 0; }
+      aside.detail { width: min(360px, 100%); border-left: 1px solid var(--border); padding: 16px; background: var(--card); display: none; }
+      aside.detail.open { display: block; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+      th { color: var(--muted-foreground); font-weight: 600; }
+      tr { cursor: pointer; }
+      tr:hover { background: var(--muted); }
+      textarea, input, select { width: 100%; background: var(--card); color: inherit; border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
+      textarea { min-height: 140px; font-family: ui-monospace, monospace; }
+      .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 16px; align-items: center; }
+      .btn { background: var(--primary); color: var(--primary-foreground); border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+      .btn.secondary { background: var(--card); color: inherit; border: 1px solid var(--border); }
+      .muted { color: var(--muted-foreground); }
+      .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--muted); font-size: 12px; }
+      dialog { border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; max-width: 420px; background: var(--card); color: var(--foreground); }
+      .sheet { display: none; }
+      @media (max-width: 800px) {
+        nav { display: none; }
+        nav.open { display: block; position: fixed; inset: 53px 20% 0 0; z-index: 5; box-shadow: 0 8px 32px oklch(0 0 0 / 0.2); }
+        .sheet { display: inline-flex; }
+        aside.detail { position: fixed; inset: auto 0 0 0; max-height: 50vh; overflow: auto; border-left: 0; border-top: 1px solid var(--border); }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <button class="icon-btn sheet" id="menuBtn" aria-label="Open menu">Menu</button>
+      <strong>LLM Trainer</strong>
+      <span class="muted grow" id="health"></span>
+      <a href="/admin">Panel</a>
+      <select id="theme" aria-label="Theme">
+        <option value="system">System</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+      <select id="skin" aria-label="Skin">
+        <option value="sky">Sky</option>
+        <option value="minimal">Minimal</option>
+        <option value="grafite">Grafite</option>
+      </select>
+    </header>
+    <div class="layout">
+      <nav id="nav">
+        <div class="group">Langfuse-like</div>
+        <button data-view="datasets" class="active">Datasets</button>
+        <button data-view="items">Dataset items</button>
+        <button data-view="experiments">Experiments</button>
+        <button data-view="scores">Scores</button>
+        <div class="group">Training</div>
+        <button data-view="runs">Runs</button>
+        <button data-view="preview">Training preview</button>
+        <button data-view="models">Model registry</button>
+        <button data-view="exports">Export</button>
+        <button data-view="bundles">Bundle</button>
+      </nav>
+      <div class="workspace">
+        <section id="view"></section>
+        <aside class="detail" id="detail"></aside>
+      </div>
+    </div>
+    <dialog id="spend"><form method="dialog">
+      <h2>Approve spend</h2>
+      <p id="spendBody"></p>
+      <p class="muted">Planning estimate, not a quote. Approve is the only path from pending_approval to queued.</p>
+      <div class="row">
+        <button class="btn secondary" value="cancel">Cancel</button>
+        <button class="btn" value="ok">Approve</button>
+      </div>
+    </form></dialog>
+    <script>
+      const DS = "trainer";
+      const api = (path, opts) => fetch("/api/v1" + path, Object.assign({ headers: { "Content-Type": "application/json" } }, opts));
+      const action = (name, body) => api("/datasets/" + DS + "/actions/" + name, { method: "POST", body: JSON.stringify(body || {}) }).then(r => r.json());
+      const list = (col) => api("/datasets/" + DS + "/collections/" + col + "/records").then(r => r.json());
+      const el = document.getElementById("view");
+      const detail = document.getElementById("detail");
+      const nav = document.getElementById("nav");
+      const spend = document.getElementById("spend");
+      let spendId = "";
+      const fmt = (v) => v == null ? "" : (typeof v === "object" ? JSON.stringify(v) : String(v));
+      const escape = (s) => String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+      function openDetail(title, rec) {
+        detail.classList.add("open");
+        const rows = Object.keys(rec.data || {}).map(k => "<dt>" + escape(k) + "</dt><dd><pre>" + escape(fmt(rec.data[k])) + "</pre></dd>").join("");
+        detail.innerHTML = "<h3>" + escape(title) + "</h3><p class='muted'>" + escape(rec.id) + "</p><dl>" + rows + "</dl>";
+      }
+      function table(cols, rows, onRow) {
+        const h = cols.map(c => "<th>" + c + "</th>").join("");
+        const b = (rows || []).map((r, i) => "<tr data-i='" + i + "'>" + cols.map(c => "<td>" + escape(fmt(r.data ? r.data[c] : r[c])) + "</td>").join("") + "</tr>").join("");
+        el.insertAdjacentHTML("beforeend", "<div style='overflow:auto'><table><thead><tr>" + h + "</tr></thead><tbody>" + b + "</tbody></table></div>");
+        if (onRow) el.querySelectorAll("tbody tr").forEach(tr => tr.onclick = () => onRow(rows[Number(tr.dataset.i)]));
+      }
+      function applyTheme(t) {
+        localStorage.setItem("adminity.theme", t);
+        const dark = t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.classList.toggle("dark", dark);
+      }
+      function applySkin(s) {
+        localStorage.setItem("adminity.skin", s);
+        document.documentElement.dataset.skin = s;
+      }
+      document.getElementById("theme").value = localStorage.getItem("adminity.theme") || "system";
+      document.getElementById("skin").value = localStorage.getItem("adminity.skin") || "sky";
+      document.getElementById("theme").onchange = (e) => applyTheme(e.target.value);
+      document.getElementById("skin").onchange = (e) => applySkin(e.target.value);
+      document.getElementById("menuBtn").onclick = () => nav.classList.toggle("open");
+
+      function openSpend(run) {
+        spendId = run.id;
+        const cost = run.data ? run.data.estimateCostUsd : run.estimateCostUsd;
+        const sec = run.data ? run.data.estimateSeconds : run.estimateSeconds;
+        document.getElementById("spendBody").textContent =
+          (run.data && run.data.name || run.name || run.id) + ": $" + Number(cost || 0).toFixed(2) +
+          " and about " + (Number(sec || 0) < 60 ? Number(sec || 0) + "s" : Math.round(Number(sec || 0) / 60) + " min") + ".";
+        spend.showModal();
+      }
+      spend.addEventListener("close", async () => {
+        if (spend.returnValue !== "ok" || !spendId) return;
+        await action("trainer.runs.approve", { runId: spendId });
+        views.runs();
+      });
+
+      const views = {
+        datasets: async () => { const d = await list("datasets"); el.innerHTML = "<h2>Datasets</h2>"; table(["name","version","status","itemCount"], d.records, r => openDetail(r.data.name, r)); },
+        items: async () => { const d = await list("dataset_items"); el.innerHTML = "<h2>Dataset items</h2>"; table(["recordId","type","datasetId","reviewStatus","split"], d.records, r => openDetail(r.data.recordId, r)); },
+        experiments: async () => { const d = await list("experiments"); el.innerHTML = "<h2>Experiments</h2>"; table(["name","suiteId","status"], d.records, r => openDetail(r.data.name, r)); },
+        scores: async () => { const d = await list("scores"); el.innerHTML = "<h2>Scores</h2>"; table(["experimentId","caseId","axis","value","judge"], d.records, r => openDetail("Score", r)); },
+        models: async () => { const d = await list("models"); el.innerHTML = "<h2>Model registry</h2>"; table(["name","baseModel","promoted","quant","runId"], d.records, r => openDetail(r.data.name, r)); },
+        exports: async () => { const d = await list("exports"); el.innerHTML = "<h2>Export (GGUF Q8_0)</h2>"; table(["modelId","format","status","path"], d.records, r => openDetail("Export", r)); },
+        bundles: async () => { const d = await list("bundles"); el.innerHTML = "<h2>Bundle</h2>"; table(["name","modelId","status","path"], d.records, r => openDetail(r.data.name, r)); },
+        runs: async () => {
+          const d = await list("runs");
+          el.innerHTML = "<h2>Runs</h2><p class='muted'>A run starts as pending_approval. Approve spend before the worker can claim it.</p>";
+          table(["name","type","status","approvalState","estimateCostUsd","baseModel"], d.records, r => {
+            openDetail(r.data.name || r.id, r);
+            if (r.data.status === "pending_approval") {
+              const b = document.createElement("button");
+              b.className = "btn"; b.textContent = "Approve spend";
+              b.onclick = () => openSpend(r);
+              detail.appendChild(b);
+            }
+          });
+        },
+        preview: async () => {
+          const prev = await action("trainer.preview", {});
+          el.innerHTML = "<h2>Training preview</h2><p class='muted'>" + escape(prev.note || "") + "</p>" +
+            "<label>Training dataset id</label><input id='dsid' value='godudy-ds-v0' />" +
+            "<label>JSONL</label><textarea id='jsonl' placeholder='one JSON object per line'></textarea>" +
+            "<div class='row'><button class='btn' id='imp'>Import</button><button class='btn secondary' id='mk'>Create smoke SFT run</button></div><pre id='out'></pre>";
+          const runs = prev.runs || [];
+          if (runs.length) {
+            el.insertAdjacentHTML("beforeend", "<h3>Pending approval</h3>");
+            table(["name","type","baseModel","estimateCostUsd","estimateSeconds"], runs.map(r => ({ id: r.id, data: r })), r => {
+              openDetail(r.data.name || r.id, r);
+              const b = document.createElement("button");
+              b.className = "btn"; b.textContent = "Approve spend";
+              b.onclick = () => openSpend(r);
+              detail.appendChild(b);
+            });
+          }
+          document.getElementById("imp").onclick = async () => {
+            const r = await action("trainer.import_jsonl", { datasetId: document.getElementById("dsid").value, createDataset: true, jsonl: document.getElementById("jsonl").value });
+            document.getElementById("out").textContent = JSON.stringify(r, null, 2);
+          };
+          document.getElementById("mk").onclick = async () => {
+            const r = await action("trainer.runs.create", { type: "sft", datasetId: document.getElementById("dsid").value, recipe: { preset: "smoke" } });
+            document.getElementById("out").textContent = JSON.stringify(r, null, 2);
+            views.preview();
+          };
+        }
+      };
+      document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+        document.querySelectorAll("nav button").forEach(x => x.classList.remove("active"));
+        b.classList.add("active");
+        nav.classList.remove("open");
+        detail.classList.remove("open");
+        views[b.dataset.view]();
+      });
+      api("/capabilities").then(r => r.json()).then(j => { document.getElementById("health").textContent = "API " + (j.version || "ok") + " · MCP /mcp"; }).catch(() => { document.getElementById("health").textContent = "API down"; });
+      views.datasets();
+    </script>
+  </body>
+</html>

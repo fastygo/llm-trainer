@@ -65,6 +65,8 @@ class TrainerClient:
         artifact_path: str = "",
         actual_seconds: int = 0,
         quant: str = "gguf_q8_0",
+        worker_id: str = "",
+        lease_token: str = "",
     ) -> Any:
         payload: dict[str, Any] = {
             "runId": run_id,
@@ -72,6 +74,10 @@ class TrainerClient:
             "metrics": metrics or {},
             "quant": quant,
         }
+        if worker_id:
+            payload["workerId"] = worker_id
+        if lease_token:
+            payload["leaseToken"] = lease_token
         if error:
             payload["error"] = error
         if artifact_path:

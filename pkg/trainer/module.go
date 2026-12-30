@@ -2,6 +2,7 @@ package trainer
 
 import (
 	"encoding/json"
+	"time"
 
 	"github.com/fastygo/llm-trainer/pkg/judge"
 	"github.com/fastygo/server/pkg/domain"
@@ -16,8 +17,11 @@ var (
 
 // Module is the LLM Trainer domain pack for fastygo/server.
 type Module struct {
-	svc   *service.CoreService
-	judge judge.Judge
+	svc        *service.CoreService
+	judge      judge.Judge
+	now        func() time.Time
+	leaseTTL   time.Duration
+	bundleRoot string
 }
 
 // NewModule constructs the trainer module. If j is nil, the deterministic stub judge is used.
@@ -25,7 +29,27 @@ func NewModule(svc *service.CoreService, j judge.Judge) *Module {
 	if j == nil {
 		j = judge.Stub{}
 	}
-	return &Module{svc: svc, judge: j}
+	return &Module{svc: svc, judge: j, leaseTTL: DefaultLeaseTTL}
+}
+
+// SetClock overrides time.Now (tests).
+func (m *Module) SetClock(now func() time.Time) { m.now = now }
+
+// SetLeaseTTL overrides the worker lease lifetime (tests).
+func (m *Module) SetLeaseTTL(d time.Duration) {
+	if d > 0 {
+		m.leaseTTL = d
+	}
+}
+
+// SetBundleRoot is the directory where bundle zip files are written.
+func (m *Module) SetBundleRoot(dir string) { m.bundleRoot = dir }
+
+func (m *Module) clock() time.Time {
+	if m.now != nil {
+		return m.now().UTC()
+	}
+	return time.Now().UTC()
 }
 
 func (m *Module) Name() string { return "trainer" }
@@ -43,6 +67,8 @@ func (m *Module) Actions() map[string]ports.ActionHandler {
 		"exports.create":   m.handleExportCreate,
 		"bundles.create":   m.handleBundleCreate,
 		"eval.score":       m.handleEvalScore,
+		"eval.arena":       m.handleEvalArena,
+		"preview":          m.handlePreview,
 		"runs.next_queued": m.handleNextQueued,
 	}
 }
@@ -60,6 +86,8 @@ func (m *Module) ActionCapabilities() map[string]domain.Capability {
 		"exports.create":   domain.CapRecordsWrite,
 		"bundles.create":   domain.CapRecordsWrite,
 		"eval.score":       domain.CapRecordsWrite,
+		"eval.arena":       domain.CapRecordsWrite,
+		"preview":          domain.CapRecordsRead,
 		"runs.next_queued": domain.CapRecordsRead,
 	}
 }
@@ -78,6 +106,8 @@ func (m *Module) MCPTools() []ports.MCPToolSpec {
 		{Name: "trainer.exports.create", Description: "Register a GGUF Q8_0 export for a model", RequiredCap: domain.CapRecordsWrite, Action: "trainer.exports.create"},
 		{Name: "trainer.bundles.create", Description: "Create a bundle of weights, datasets, eval suite, recipe and harness", RequiredCap: domain.CapRecordsWrite, Action: "trainer.bundles.create"},
 		{Name: "trainer.eval.score", Description: "Score an eval case with the configured judge (stub or GigaChat)", RequiredCap: domain.CapRecordsWrite, Action: "trainer.eval.score"},
+		{Name: "trainer.eval.arena", Description: "Score holdout_eval and unseen cases; record whether the mean passes the promote threshold", RequiredCap: domain.CapRecordsWrite, Action: "trainer.eval.arena"},
+		{Name: "trainer.preview", Description: "List pending_approval runs with cost and time estimates for the approve-spend dialog", RequiredCap: domain.CapRecordsRead, Action: "trainer.preview"},
 	}
 }
 
@@ -100,6 +130,24 @@ func asInt64(v any) int64 {
 		return n
 	case float64:
 		return int64(n)
+	default:
+		return 0
+	}
+}
+
+func asFloat64(v any) float64 {
+	switch n := v.(type) {
+	case float64:
+		return n
+	case float32:
+		return float64(n)
+	case int:
+		return float64(n)
+	case int64:
+		return float64(n)
+	case json.Number:
+		f, _ := n.Float64()
+		return f
 	default:
 		return 0
 	}

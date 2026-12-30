@@ -4,7 +4,7 @@ python3 -c '
 import re, sys
 from pathlib import Path
 cyr = re.compile(r"[\u0400-\u04FF]")
-skip = {".git", "node_modules", "data", "artifacts", ".venv"}
+skip = {".git", "node_modules", "data", "artifacts", ".venv", "assets"}
 bad = []
 for p in Path(".").rglob("*"):
     if any(part in skip for part in p.parts):

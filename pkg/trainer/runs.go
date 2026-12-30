@@ -3,6 +3,7 @@ package trainer
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -153,41 +154,35 @@ func (m *Module) handleRunClaim(ctx context.Context, req ports.ActionRequest) (a
 		WorkerID string `json:"workerId"`
 	}
 	_ = json.Unmarshal(req.Input, &in)
-	var rec domain.Record
-	var err error
-	if strings.TrimSpace(in.RunID) != "" {
-		rec, err = m.svc.GetRecord(ctx, req.Principal, req.DatasetID, ColRuns, in.RunID)
-		if err != nil {
-			return nil, err
-		}
-	} else {
-		page, qerr := m.svc.QueryRecords(ctx, req.Principal, req.DatasetID, ColRuns, domain.Query{
-			Filter: map[string]string{"status": StatusQueued},
-			Limit:  1,
-		})
-		if qerr != nil {
-			return nil, qerr
-		}
-		if len(page.Records) == 0 {
-			return map[string]any{"record": nil, "claimed": false}, nil
-		}
-		rec = page.Records[0]
-	}
-	if asString(rec.Data["status"]) != StatusQueued {
-		return nil, fmt.Errorf("%w: run %s is %s, not queued (approve first)", domain.ErrValidation, rec.ID, rec.Data["status"])
-	}
 	worker := in.WorkerID
 	if worker == "" {
 		worker = req.Principal.ID()
 	}
-	out, err := m.svc.PatchRecord(ctx, req.Principal, req.DatasetID, ColRuns, rec.ID, map[string]any{
-		"status":   StatusRunning,
-		"workerId": worker,
-	}, rec.Version)
-	if err != nil {
-		return nil, err
+	explicit := strings.TrimSpace(in.RunID) != ""
+	for attempt := 0; attempt < 8; attempt++ {
+		rec, ok, err := m.findClaimable(ctx, req, in.RunID)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			if explicit && rec.ID != "" {
+				return nil, fmt.Errorf("%w: run %s is %s, not claimable (approve first or wait for lease expiry)", domain.ErrValidation, rec.ID, rec.Data["status"])
+			}
+			return map[string]any{"record": nil, "claimed": false}, nil
+		}
+		out, err := m.holdLease(ctx, req, rec, worker)
+		if err != nil {
+			if errors.Is(err, domain.ErrVersionConflict) {
+				if explicit {
+					return nil, fmt.Errorf("%w: run %s was claimed by another worker", domain.ErrVersionConflict, rec.ID)
+				}
+				continue
+			}
+			return nil, err
+		}
+		return map[string]any{"record": out, "claimed": true, "leaseToken": out.Data["leaseToken"], "leaseUntil": out.Data["leaseUntil"]}, nil
 	}
-	return map[string]any{"record": out, "claimed": true}, nil
+	return map[string]any{"record": nil, "claimed": false}, nil
 }
 
 func (m *Module) handleRunReport(ctx context.Context, req ports.ActionRequest) (any, error) {
@@ -200,6 +195,8 @@ func (m *Module) handleRunReport(ctx context.Context, req ports.ActionRequest) (
 		ActualSeconds int            `json:"actualSeconds"`
 		ArtifactPath  string         `json:"artifactPath"`
 		Quant         string         `json:"quant"`
+		WorkerID      string         `json:"workerId"`
+		LeaseToken    string         `json:"leaseToken"`
 	}
 	if err := json.Unmarshal(req.Input, &in); err != nil || strings.TrimSpace(in.RunID) == "" {
 		return nil, fmt.Errorf("%w: runId is required", domain.ErrValidation)
@@ -212,6 +209,9 @@ func (m *Module) handleRunReport(ctx context.Context, req ports.ActionRequest) (
 	if st != StatusRunning && st != StatusQueued {
 		return nil, fmt.Errorf("%w: cannot report on run in status %s", domain.ErrValidation, st)
 	}
+	if !leaseHolds(rec, in.WorkerID, in.LeaseToken) {
+		return nil, fmt.Errorf("%w: lease mismatch; this worker does not hold run %s", domain.ErrForbidden, in.RunID)
+	}
 	next := in.Status
 	if next == "" {
 		next = StatusSucceeded
@@ -220,6 +220,9 @@ func (m *Module) handleRunReport(ctx context.Context, req ports.ActionRequest) (
 		return nil, fmt.Errorf("%w: status must be running, succeeded or failed", domain.ErrValidation)
 	}
 	patch := map[string]any{"status": next}
+	if next == StatusRunning {
+		patch["leaseUntil"] = m.clock().Add(m.ttl()).Format(time.RFC3339)
+	}
 	if in.Metrics != nil {
 		patch["metrics"] = in.Metrics
 	}
